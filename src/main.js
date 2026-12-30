@@ -10,7 +10,7 @@ import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
 
 const $ = id => document.getElementById(id);
-const SAVE = 'aceitunas-v1';
+const SAVE = 'aceitunas-v2'; // curva nueva: partida nueva, sin borrar la anterior
 
 // ---------- estado ----------
 const fresh = () => ({ money:0, lvl:Object.fromEntries(UPGRADES.map(u => [u.id, 0])), owned:['manos'], tool:'manos',
@@ -78,8 +78,8 @@ function spawnOlives() {
 spawnOlives();
 
 // barro en El Cerrillo y frío en Los Llanos: se anda y se trabaja más despacio, y cambia el ambiente
-const zoneAt = z => z > PARCELS[0].z1 ? 0 : z > PARCELS[1].z1 ? 1 : 2;
-const SLOW = [1, .8, .66], ZONE_TXT = ['', 'Barro: andas y trabajas más despacio', 'Frío: el cuerpo tarda en responder'], FOG = [0xb4dcf0, 0xc9b98f, 0xd9e8f4];
+const zoneAt = z => { const i = PARCELS.findIndex(p => z > p.z1); return i < 0 ? PARCELS.length - 1 : i; };
+const SLOW = [1, .85, .75, .85, .75], ZONE_TXT = ['', 'Barro: andas y trabajas más despacio', 'Frío: el cuerpo tarda en responder', 'Solana: el calor pesa', 'Sierra: cuesta arriba se anda peor'], FOG = [0xb4dcf0, 0xc9b98f, 0xd9e8f4, 0xf2dcb4, 0xbccbe0];
 const worth = o => PARCELS[o.parcel].value * S.season;
 function take(o) { if (o.body) { PH.remove(o.body); o.body = null; } o.state = GONE; falling.delete(o); draw(o); S.taken[o.parcel]++; S.total++; return worth(o); }
 const MAX_LIVE = 240;
@@ -150,7 +150,8 @@ let mouse = false;
 const playing = () => document.pointerLockElement === $('c');
 const stat = () => {
   const t = TOOLS.find(t => t.id === S.tool), L = S.lvl;
-  return { ...t, count:Math.ceil(t.count * (1 + .25 * L.qty)), interval:t.interval / (1 + .12 * L.speed) };
+  const hand = t.id === 'manos', count = hand ? 1 + L.qty : [t.count, ...t.levels][L['l_' + t.id]];
+  return { ...t, count, radius:hand ? t.radius + .06 * L.qty : t.radius, interval:t.interval / (1 + .12 * L.speed) };
 };
 const bagCap = () => capacity(S.lvl.cap);
 
@@ -197,6 +198,10 @@ const fullWarn = () => { toast('Espuerta llena: llévalas al remolque'); beep(15
 function useTool() {
   const t = stat(), dir = camera.getWorldDirection(new THREE.Vector3()), from = camera.position;
   P.cool = t.interval; P.swing = 1;
+  if (!saw.pot && (t.id === 'rastrillo' || t.id === 'vara')) { // la maceta solo se vuelca de un golpe de rastrillo o de vara
+    const v = new THREE.Vector3(POT.x - from.x, .3 - from.y, POT.z - from.z), along = v.dot(dir);
+    if (along > 0 && along < 3.6 && v.lengthSq() - along * along < .12) { saw.pot = 1; beep(260, .12, 'sawtooth', .09); toast('¡Debajo había algo!', 1.6); syncEggs(); }
+  }
   if (t.on === 'trunk') {
     const tree = nearTrees(P.pos.x, P.pos.z, t.reach).find(tr => (tr.x - from.x) * dir.x + (tr.z - from.z) * dir.z > 0);
     if (!tree) return;
@@ -209,7 +214,7 @@ function useTool() {
     if (t.on === 'tree') hitTree(from, dir, t.reach, hit[0]?.tree);
     if (hit.length) {
       if (t.on === 'tree') { hit.forEach(knock); beep(220 + Math.random() * 80, .06, 'square', .05); return; }
-      if (hit[0].y < 2.6) { if (!collect(hit)) fullWarn(); return; }
+      if (hit[0].y < 4.6) { if (!collect(hit)) fullWarn(); return; }
     }
   }
   // suelo
@@ -249,12 +254,11 @@ function context() {
     if (P.pos.z > 15.2 && near(SLOT, 2.4, 1.15)) return { text:'E: jugar a la tragaperras', run:() => openCoop(() => coop.slot()) };
     if (E.gold.visible && near(E.gold.position, 3.2)) return { text:'E: ¡una aceituna de oro!', run:takeGold };
     const st = E.stones.find(q => !q.away); if (st && near({ x:st.from[0] * .5 - 8.1, z:st.from[2] }, 1.9)) return { text:'E: apartar la piedra', run:moveStone };
-    if (!st && E.bag.visible && near(E.bag.position, 1.9)) return { text:'E: coger la talega', run:() => found('talega', 150, 'La talega del abuelo.') };
-    if (!saw.pot && near(POT, 3.1)) return { text:'E: mirar debajo de la maceta', run:() => { saw.pot = 1; beep(260, .12, 'sawtooth', .06); syncEggs(); } };
+    if (!st && E.bag.visible && near(E.bag.position, 1.9)) return { text:'E: coger la talega', run:() => found('talega', 6000, 'La talega del abuelo.') };
     if (E.key.visible && near(POT, 3.2, .05)) return { text:'E: coger la llave', run:() => { S.eggs.llave = 1; toast('Una llave antigua. ¿Qué abrirá?', 2.5); beep(1400, .15); syncEggs(); save(); } };
     if (!S.eggs.arca && near(CHEST, 2.6, .4)) return S.eggs.llave ? { text:'E: abrir el arcón', run:() => found('arca', 250, 'El arcón de la abuela.') } : { text:'Un arcón cerrado con llave' };
-    if (E.purse.visible && near(E.purse.position, 2.8)) return { text:'E: coger la bolsa', run:() => found('espanta', 700, 'Propina del espantapájaros.') };
-    if (E.tin.visible && near(E.tin.position, 2.8)) return { text:'E: abrir la caja de galletas', run:() => found('lata', 3000, 'Hilos, agujas… ¡y billetes!') }; }
+    if (E.purse.visible && near(E.purse.position, 2.8)) return { text:'E: coger la bolsa', run:() => found('espanta', 1000, 'Propina del espantapájaros.') };
+    if (E.tin.visible && near(E.tin.position, 2.8)) return { text:'E: abrir la caja de galletas', run:() => found('lata', 5000, 'Hilos, agujas… ¡y billetes!') }; }
   for (const s of W.stands) {
     const f = facing(s.pos);
     if (f.d < 4 && f.dot > .9) {
@@ -281,7 +285,7 @@ function context() {
 const bots = [];
 let fardoAt = -1e9; // los fardos no se pueden vaciar machacando la E
 function makeBot(kind) {
-  const g = robotModel(kind), n = bots.length; g.position.set(2.6 - n * 1.1, 0, 4.4); scene.add(g);
+  const g = robotModel(kind), n = bots.length; g.position.set(2.6 - (n % 7) * 1.1, 0, W.dump.z + 1.7 + Math.floor(n / 7) * 1.1); scene.add(g);
   bots.push({ g, kind, a:PH.actor(PH.cylinder(.42, .47), g.position.x, .46, g.position.z), load:0, value:0, target:null, t:0, stuck:0, side:1, yaw:0, arm:g.getObjectByName('brazo') });
 }
 function syncBots() {
@@ -311,7 +315,7 @@ function runBots(dt) {
         if (b.target) {
           if (steer(b, b.target.x, b.target.z, dt, .8) && (b.t += dt) > .4) {
             b.t = 0;
-            for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(6, cap - b.load))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
+            for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(10, cap - b.load))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
           }
           continue;
         }
@@ -322,7 +326,7 @@ function runBots(dt) {
         : (b.target = W.trees.filter(t => t.parcel <= S.parcel && !bots.some(x => x !== b && x.target === t) && t.olives.some(o => o.state === BRANCH))
           .sort((a, c) => dist(a, b.g.position) - dist(c, b.g.position))[0]);
       if (t && steer(b, t.x + 1.1, t.z + 1.1, dt, .35) && (b.t += dt) > 1.08 / (1 + .2 * S.lvl.rVel)) {
-        b.t = 0; t.olives.filter(o => o.state === BRANCH).slice(0, 4).forEach(knock); if (b.arm) b.arm.rotation.z = rand(-.25, .25);
+        b.t = 0; t.olives.filter(o => o.state === BRANCH).slice(0, 8).forEach(knock); if (b.arm) b.arm.rotation.z = rand(-.25, .25);
       }
     }
   }
@@ -393,7 +397,7 @@ const coop = createCoop({ root:$('coop'), money:() => S.money, change:n => { S.m
 function lock() { try { $('c').requestPointerLock()?.catch?.(() => {}); } catch {} } // tras pulsar Esc el navegador puede negarse un momento: se sigue con un clic
 const openCoop = f => { mouse = false; document.exitPointerLock(); f(); };
 const goldTree = () => { // un olivo secreto por parcela, distinto en cada campaña
-  S.goldTrees ??= PARCELS.map((_, p) => Math.floor(Math.random() * W.trees.filter(t => t.parcel === p).length)); return S.eggs['oro' + S.parcel] ? null : W.trees.filter(t => t.parcel === S.parcel)[S.goldTrees[S.parcel]]; };
+  S.goldTrees ??= PARCELS.map((_, p) => Math.floor(Math.random() * W.trees.filter(t => t.parcel === p).length)); return !S.parcel || S.eggs['oro' + S.parcel] ? null : W.trees.filter(t => t.parcel === S.parcel)[S.goldTrees[S.parcel]]; };
 function syncEggs() {
   E.bag.visible = !S.eggs.talega; E.purse.visible = saw.bows >= 3 && !S.eggs.espanta; E.mark.visible = !S.eggs.lata; E.tin.visible = saw.digs >= 5 && !S.eggs.lata;
   if (S.eggs.talega) for (const q of E.stones) q.away = true; if (S.eggs.llave || S.eggs.arca) saw.pot = 1; E.key.visible = !!saw.pot && !S.eggs.llave && !S.eggs.arca; E.loot.visible = !!S.eggs.arca;
@@ -436,6 +440,7 @@ function pointLast() { let n = 0; const left = total(S.parcel) - S.taken[S.parce
 const total = p => W.trees.filter(t => t.parcel === p).length * (PER_GROUND + PER_BRANCH);
 function openGates() {
   W.gates.forEach((g, i) => { g.open = i < S.parcel; g.col.enable(!g.open); });
+  W.moveDump(S.parcel < 3 ? 3 : PARCELS[S.parcel].z0 + 1.9); pile.position.z = W.dump.z; // el remolque avanza contigo
 }
 function progress() {
   const p = S.parcel, need = Math.floor(total(p) * UNLOCK_AT);
@@ -447,7 +452,7 @@ function progress() {
   if (p < PARCELS.length - 1) {
     S.parcel++; openGates(); toast(`¡Abierta la parcela ${PARCELS[S.parcel].name}! Paga x${PARCELS[S.parcel].value}`, 3.5);
   } else {
-    const secretos = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (['oro0', 'oro1', 'oro2'].some(k => S.eggs[k]) ? 1 : 0); // antes de borrarlos
+    const secretos = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0); // antes de borrarlos
     S.season++; S.parcel = 0; S.eggs = {}; newSeason(); S.taken = PARCELS.map(() => 0); spawnOlives(); openGates(); if (P.driving) dismount(); P.teleport(0, 11);
     toast(`Campaña ${S.season}: cosecha nueva, paga x${S.season}`, 4);
     if (S.season > SEASONS && !S.done) ending(secretos);
@@ -465,6 +470,13 @@ function refreshStands() {
 function applyUpgrades() { W.trees.forEach(t => t.net.visible = !!S.lvl.fardos); const on = !!S.lvl.tractor; T.g.visible = T.trailer.visible = on; T.a.enable(on); T.b.enable(on); if (on) placeTractor(); syncBots(); }
 
 // ---------- HUD ----------
+// el marcador sigue el tiempo, no las aceitunas: las primeras cosechas cuestan mucho más que las últimas
+const MAPA = [[0,0],[.001,.02],[.005,.05],[.014,.1],[.026,.15],[.04,.2],[.07,.3],[.107,.4],[.146,.5],[.211,.6],[.375,.7],[.451,.75],[.566,.8],[.786,.9],[.92,.95],[1,1]];
+function percent() {
+  const per = PARCELS.reduce((n, q) => n + q.tandas, 0), done = (S.season - 1) * per + PARCELS.slice(0, S.parcel).reduce((n, q) => n + q.tandas, 0) + S.tanda + S.taken[S.parcel] / total(S.parcel);
+  const h = Math.min(1, done / (per * SEASONS)), i = Math.max(1, MAPA.findIndex(m => m[0] >= h)), [a, x] = MAPA[i - 1], [b, y] = MAPA[i];
+  return Math.floor(100 * (x + (y - x) * (h - a) / (b - a)));
+}
 function hud() {
   $('mVal').textContent = Math.floor(S.money).toLocaleString('es-ES');
   const cap = P.driving ? trailerCap(S.lvl.trCap) : bagCap(), n = P.driving ? T.load : S.bag;
@@ -473,8 +485,8 @@ function hud() {
   $('gTitle').textContent = `${PARCELS[p].name} · cosecha ${S.tanda + 1}/${PARCELS[p].tandas}`;
   $('gText').textContent = `${Math.min(S.taken[p], need).toLocaleString('es-ES')} / ${need.toLocaleString('es-ES')}`;
   $('gBar').style.width = `${Math.min(100, S.taken[p] / need * 100)}%`;
-  $('gPay').textContent = `Pago x${PARCELS[p].value * S.season}`; $('gGoal').textContent = (S.season > SEASONS ? 'Libre · ' : `Campaña ${S.season}/${SEASONS} · `) + (p < PARCELS.length - 1 ? PARCELS[p + 1].name : 'Fin');
-  const got = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (['oro0', 'oro1', 'oro2'].some(k => S.eggs[k]) ? 1 : 0);
+  $('gPay').textContent = `Pago x${PARCELS[p].value * S.season}`; $('gGoal').textContent = S.season > SEASONS ? 'Libre' : `Campaña ${S.season}/${SEASONS} · Juego ${percent()} %`;
+  const got = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0);
   const pk = `<span>Secretos ${got}/5</span>` + (S.eggs.llave && !S.eggs.arca ? '<span>Llave antigua</span>' : '') + (S.gold ? '<span><i></i>Aceituna de oro</span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
   const live = performance.now() / 1000 - streak.t < 1.6 && streak.n >= 3; $('streak').textContent = `Racha ×${streak.n}`; $('streak').classList.toggle('hidden', !live);
   const html = P.driving ? '' : slots().map(id => `<div class="${id === S.tool ? 'on' : ''}">${icon(id)}</div>`).join('');
@@ -490,16 +502,17 @@ function togglePanel() {
   if (panelOpen()) { $('panel').classList.add('hidden'); lock(); }
   else { $('panel').classList.remove('hidden'); mouse = false; document.exitPointerLock(); renderPanel(); }
 }
-const can = u => S.lvl[u.id] < u.max && S.money >= u.cost(S.lvl[u.id]) && (!u.need || S.lvl[u.need]);
-const HEAD = { Jugador:'manos', Robots:'rSuelo', Tractor:'tractor' };
+const locked = u => u.need && !S.lvl[u.need] ? UPGRADES.find(x => x.id === u.need).name : u.tool && !S.owned.includes(u.tool) ? `${TOOLS.find(t => t.id === u.tool).name}, en el almacén` : null;
+const can = u => S.lvl[u.id] < u.max && S.money >= u.cost(S.lvl[u.id]) && !locked(u);
+const HEAD = { Jugador:'manos', Herramientas:'rastrillo', Robots:'rSuelo', Tractor:'tractor' };
 function renderPanel() {
   const tabs = [...new Set(UPGRADES.map(u => u.tab))];
   $('tabs').innerHTML = tabs.map(t => `<button class="${t === tab ? 'on' : ''} ${UPGRADES.some(u => u.tab === t && can(u)) ? 'dot' : ''}" data-tab="${t}">${t}</button>`).join('');
   const list = UPGRADES.filter(u => u.tab === tab); if (!list.some(u => u.id === sel)) sel = list[0].id;
-  $('grid').innerHTML = `<div class="row"><div class="it head">${icon(HEAD[tab])}</div>${list.map(u => `<div class="it ${u.id === sel ? 'on' : ''} ${can(u) ? 'can' : ''} ${u.need && !S.lvl[u.need] ? 'no' : ''}" data-up="${u.id}">${icon(u.id)}<small>${S.lvl[u.id]}/${u.max}</small></div>`).join('')}</div>`;
+  $('grid').innerHTML = `<div class="row"><div class="it head">${icon(HEAD[tab])}</div>${list.map(u => `<div class="it ${u.id === sel ? 'on' : ''} ${can(u) ? 'can' : ''} ${locked(u) ? 'no' : ''}" data-up="${u.id}">${icon(u.tool && u.id !== 'fardos' ? u.tool : u.id)}<small>${S.lvl[u.id]}/${u.max}</small></div>`).join('')}</div>`;
   $('pVal').textContent = Math.floor(S.money).toLocaleString('es-ES');
-  const u = list.find(u => u.id === sel), l = S.lvl[u.id], max = l >= u.max, need = u.need && !S.lvl[u.need] ? UPGRADES.find(x => x.id === u.need).name : null;
-  $('detail').innerHTML = `<div class="big">${icon(u.id)}</div><h3>${u.name}</h3><p>${u.desc}</p><p><b>${u.show(l)}</b>${max ? '' : ` → <b>${u.show(l + 1)}</b>`}</p><button data-buy="${u.id}" ${can(u) ? '' : 'disabled'}>${max ? 'Al máximo' : need ? `Antes: ${need}` : `<i class="coin"></i>${u.cost(l).toLocaleString('es-ES')}`}</button>`;
+  const u = list.find(u => u.id === sel), l = S.lvl[u.id], max = l >= u.max, need = locked(u);
+  $('detail').innerHTML = `<div class="big">${icon(u.tool && u.id !== 'fardos' ? u.tool : u.id)}</div><h3>${u.name}</h3><p>${u.desc}</p><p><b>${u.show(l)}</b>${max ? '' : ` → <b>${u.show(l + 1)}</b>`}</p><button data-buy="${u.id}" ${can(u) ? '' : 'disabled'}>${max ? 'Al máximo' : need ? `Antes: ${need}` : `<i class="coin"></i>${u.cost(l).toLocaleString('es-ES')}`}</button>`;
 }
 $('panel').addEventListener('click', e => {
   const el = e.target.closest('[data-tab],[data-up],[data-buy]');
@@ -556,7 +569,7 @@ function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y m�
   if (fps < 48 && Q.level > 0) { const l = Math.max(0, Q.level - (fps < 20 ? 3 : fps < 32 ? 2 : 1)); Q.top = Math.max(l, Q.level - 1); setQuality(l); Q.wait = .5; } else if (fps > 58 && Q.level < Q.top) { setQuality(Q.level + 1); Q.wait = 1; }
 }
 setQuality(4);
-function lod() { for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < Q.far; } }
+function lod() { for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < Q.far; t.group.visible = d < Q.far + 45; } }
 lod();
 function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
   if ($('start').classList.contains('hidden')) S.time += dt;

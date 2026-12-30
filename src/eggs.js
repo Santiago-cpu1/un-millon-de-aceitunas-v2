@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { paint, textured, WOOD, METAL, rbox, rod, lathe, ball, tube, rockGeo } from './models.js';
 
-export const HUT = { x:-16.2, z:-25.9 }, CROW = { x:5, z:-37.4 }, CROSS = { x:0, z:-77.4 };
+export const HUT = { x:-16.2, z:-123.6 }, CROW = { x:5, z:-37.4 }, CROSS = { x:0, z:-77.4 };
 const GOLD = () => paint(0xf5b82e, .22, .8), SACK = () => textured('plaster', 0xc79a5e, .95);
 export function sack() {
   const g = new THREE.Group(); lathe(g, [[0, 0], [.17, .01], [.23, .08], [.24, .18], [.19, .3], [.08, .38], [.06, .41], [.11, .48], [.1, .49], [.0, .43]], SACK(), 0, 0, 0, 26);
