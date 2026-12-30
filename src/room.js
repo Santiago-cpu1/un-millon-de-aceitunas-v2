@@ -102,7 +102,7 @@ export function buildRoom(scene, solid, wallM) {
   rbox(scene, 1.05, .06, .75, WOOD(), tx, .76, tz, .015); rbox(scene, .8, .012, .77, paint(0xb8362c, .9), tx, .797, tz, .004); for (const a of [-1, 1]) for (const b of [-1, 1]) rbox(scene, .07, .74, .07, WOOD(), tx + a * .46, .37, tz + b * .31, .012);
   solid(tx, .4, tz, .53, .4, .38);
   lathe(scene, [[0, 0], [.07, 0], [.085, .09], [.03, .18], [.022, .24], [.028, .25]], paint(0x3f7a3a, .12, .2), tx - .26, .805, tz - .04, 20); rod(scene, .035, .03, .08, paint(0xe8e1d0, .2), tx + .28, .845, tz - .14);
-  lathe(scene, [[0, 0], [.07, 0], [.11, .045], [.095, .045]], paint(0xb06a3c, .5), tx + .02, .805, tz - .1, 24); olives(scene, tx + .02, .83, tz - .1, .075);
+  lathe(scene, [[0, 0], [.075, 0], [.11, .04], [.12, .05], [.115, .054], [.102, .054], [.09, .03], [.08, .02], [0, .02]], paint(0xb06a3c, .5), tx + .02, .805, tz - .1, 24); olives(scene, tx + .02, .845, tz - .1, .07); // taza con borde: las aceitunas quedan dentro
   chair(scene, solid, SOTERO.x, SOTERO.z, Math.PI); PAISANOS.push(person(scene, SOTERO.x, SOTERO.z, Math.PI, SOTERO_LOOK)); // Sotero
   chair(scene, solid, tx + .86, tz, -Math.PI / 2); PAISANOS.push(person(scene, tx + .86, tz, -Math.PI / 2, GORDO_LOOK));
   chair(scene, solid, tx - .8, tz + .05, Math.PI / 2 + .25); chair(scene, solid, tx - .1, tz - .72, .15);

@@ -92,10 +92,10 @@ function head(g, o) {
     tube(h, [-1, 0, 1].map(i => [x + i * .019, y + .013 - i * i * .004, z + .011 - i * i * .004]), .0032, o.skin);
     tube(h, [-1, 0, 1].map(i => [x + i * .024, y + .038 - i * i * .007 + (o.old ? -.004 : 0), front(f, x + i * .024, y + .038) + .002]), o.old ? .0065 : .0048, o.hair);
   }
-  const tuft = F > .5 ? [ell(-.02, .128, .045, .075, .036, .065), ell(.04, .13, .02, .065, .034, .075), ell(.062, .108, .068, .034, .026, .04)] : [];
+  const tuft = F > .5 ? [ell(-.012, .126, -.004, .07, .028, .07), ell(.034, .126, -.02, .062, .028, .07)] : []; // sin apenas flequillo: el volumen va arriba, hacia atrás
   const shell = union([(x, y, z) => skull(x, y, z) - .012 - .0045 * Math.sin(x * 130 + y * 40) * Math.sin(z * 120 - y * 70), ...tuft], .02);
   const hair = (x, y, z) => { // nace en la frente y baja por los lados y la nuca; las orejas quedan fuera
-    const line = .082 - Math.max(0, Math.min(.135, (.055 - z) * 1.6)) + .006 * Math.sin(x * 120); let d = Math.max(shell(x, y, z), line - y);
+    const line = .082 + (F > .5 ? .018 : 0) - Math.max(0, Math.min(.135, (.055 - z) * 1.6)) + .006 * Math.sin(x * 120); let d = Math.max(shell(x, y, z), line - y);
     for (const s of [-1, 1]) d = Math.max(d, .034 - Math.hypot(x - s * (.12 + F * .012), y + .004, z + .004)); return d; };
   const base = C(o.hair), light = base.clone().multiplyScalar(1.5);
   add(h, mesh(hair, [-.16, -.09, -.15], [.16, .19, .15], .0062, (c, x, y, z) => c.copy(base).lerp(light, clamp(Math.sin(x * 260 + z * 90) * Math.sin(y * 70 + z * 210)) * .7), mat(.85)));
