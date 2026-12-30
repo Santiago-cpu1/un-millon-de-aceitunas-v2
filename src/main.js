@@ -6,7 +6,7 @@ import { createPhysics } from './physics.js';
 import { icon, ICONS } from './icons.js';
 import { createCoop } from './coop.js';
 import { createMusic } from './music.js';
-import { SLOT } from './room.js';
+import { SLOT, SOTERO } from './room.js';
 import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
 
@@ -86,7 +86,7 @@ function spawnOlives() {
 spawnOlives();
 { let n = S.taken[S.parcel]; for (const o of olives) { if (!n) break; if (o.parcel === S.parcel) { o.state = GONE; o.tree.left--; draw(o); n--; } } } // lo ya cogido al cargar
 
-// barro en El Cerrillo y frío en Los Llanos: se anda y se trabaja más despacio, y cambia el ambiente
+// barro en El Llano y frío en La Membrilleja: se anda y se trabaja más despacio, y cambia el ambiente
 const parcelAt = z => { const i = PARCELS.findIndex(p => z > p.z1); return i < 0 ? PARCELS.length - 1 : i; };
 const zoneAt = z => Math.min(4, Math.floor(parcelAt(z) / 4)); // cada 4 fincas cambia el ambiente
 const SLOW = [1, .85, .75, .85, .75], ZONE_TXT = ['', 'Barro: andas y trabajas más despacio', 'Frío: el cuerpo tarda en responder', 'Solana: el calor pesa', 'Sierra: cuesta arriba se anda peor'], FOG = [0xb4dcf0, 0xc9b98f, 0xd9e8f4, 0xf2dcb4, 0xbccbe0];
@@ -145,6 +145,9 @@ function beep(freq, dur = .07, type = 'triangle', vol = .08) {
   o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
 }
 let toastT = 0;
+const FRASES = ['¡Buenos días! Buen día para coger aceituna, ¿eh?', 'Primero lo del suelo, que se pasa. Luego ya vareas.', 'Siéntate un rato, hombre, que la aceituna no se va.', 'A la tragaperras ni mirarla. A mí me dejó sin el jornal.'];
+let frase = 0, sayT = 0;
+function talk() { $('habla').querySelector('p').textContent = FRASES[frase++ % FRASES.length]; $('habla').classList.add('on'); sayT = 4.5; beep(392, .09, 'triangle', .05); }
 function toast(text, time = 1.6) { $('toast').textContent = text; $('toast').style.opacity = 1; toastT = time; }
 
 // ---------- jugador ----------
@@ -267,6 +270,7 @@ function context() {
                  : { text:'El remolque. Echa aquí las aceitunas y te las pagan.' };
   { const v = new THREE.Vector3(), near = (o, r, y = .2) => { const f = facing(v.set(o.x, y, o.z)); return f.d < r && f.dot > .86 || Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < Math.min(1.2, r * .5); };
     if (!rato.hint() && near(BAG, 2.4, .65)) { const tramo = S.parcel; return S.lunch === tramo ? { text:'Ya has almorzado en este tramo' } : { text:'E: almorzar', run:() => rato.lunch(() => { S.lunch = tramo; save(); }) }; } // una vez por tramo
+    if (P.pos.z > 15.2 && near(SOTERO, 2.3, 1.2)) return { text:'E: hablar con Sotero', run:talk };
     if (P.pos.z > 15.2 && near(SLOT, 2.4, 1.15)) return { text:'E: jugar a la tragaperras', run:() => openCoop(() => coop.slot()) };
     if (E.gold.visible && near(E.gold.position, 3.2)) return { text:'E: ¡una aceituna de oro!', run:takeGold };
     const st = E.stones.find(q => !q.away); if (st && near({ x:st.from[0] * .5 - 8.1, z:st.from[2] }, 1.9)) return { text:'E: apartar la piedra', run:moveStone };
@@ -653,6 +657,7 @@ function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segun
   hand.position.set(x + bx + buzz, y + by - (sweep ? k * .1 : 0), z + (sweep ? k * .16 : 0)); hand.rotation.set(rx - (whip ? k * .42 : sweep ? k * .12 : 0) + buzz, 0, rz + (whip ? k * .22 : 0));
   hand.traverse(o => { if (o.name === 'dedo' && using) o.rotation.z = Math.sign(o.rotation.z) * (.38 + Math.sin(performance.now() / 28) * .22); if (o.name === 'rueda' && P.swing) o.rotation.x -= dt * 14; });
   rato.update(dt); hand.visible = !P.driving && !rato.mode;
+  if (sayT > 0 && ((sayT -= dt) <= 0 || Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) > 3.5)) { sayT = 0; $('habla').classList.remove('on'); }
   runBots(dt); PH.step(dt); runOlives(dt); outline(); runFlyers(dt); W.update(dt, P.pos);
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;

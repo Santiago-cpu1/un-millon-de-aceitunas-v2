@@ -1,9 +1,10 @@
-// La Cooperativa por dentro: puerta abierta, una tragaperras, una mesa y cubos de aceitunas.
+// La Cooperativa por dentro: la tragaperras, la oficina de los socios, la mesa de los parroquianos, barriles y cubos.
 import * as THREE from 'three';
 import { paint, textured, rbox, rod, ball, lathe, METAL, DARK, WOOD } from './models.js';
 import { sign } from './world.js';
 
 export const SLOT = { x:6, z:18.45 }; // donde está la máquina
+export const SOTERO = { x:8.5, z:17.95 }; // sentado a la mesa, de cara a la puerta
 
 function panel(w, h, draw, pw, ph, glow = 0) {
   const cv = document.createElement('canvas'); cv.width = pw; cv.height = ph; draw(cv.getContext('2d'), pw, ph);
@@ -28,15 +29,72 @@ function machine(scene, solid) {
   solid(x, .9, z, .47, .9, .32);
 }
 
-function bucket(scene, solid, x, z) { // cubo lleno de aceitunas
-  lathe(scene, [[0, 0], [.17, 0], [.23, .34], [.245, .34], [.245, .37], [.21, .35]], METAL(), x, 0, z, 28);
+function olives(scene, x, y, z, R) { // el colmo de aceitunas de un cubo o un barril
   const geo = new THREE.SphereGeometry(.026, 8, 6); geo.scale(1, 1.3, 1); const d = new THREE.Object3D();
   for (const [color, n, seed] of [[0x24131f, 70, 0], [0x7c8f24, 45, 40]]) {
     const m = new THREE.InstancedMesh(geo, paint(color, .25), n);
-    for (let i = 0; i < n; i++) { const a = (i + seed) * 2.4, r = .19 * Math.sqrt((i + .5) / n); d.position.set(x + Math.cos(a) * r, .325 + .05 * (1 - r / .19) + (seed ? .012 : 0) * Math.sin(i), z + Math.sin(a) * r); d.rotation.set(Math.sin(a) * 1.4, a, Math.cos(a)); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }
+    for (let i = 0; i < n; i++) { const a = (i + seed) * 2.4, r = R * Math.sqrt((i + .5) / n); d.position.set(x + Math.cos(a) * r, y + .05 * (1 - r / R) + (seed ? .012 : 0) * Math.sin(i), z + Math.sin(a) * r); d.rotation.set(Math.sin(a) * 1.4, a, Math.cos(a)); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }
     scene.add(m);
   }
-  solid(x, .2, z, .22, .2, .22);
+}
+function bucket(scene, solid, x, z) { // cubo lleno de aceitunas
+  lathe(scene, [[0, 0], [.17, 0], [.23, .34], [.245, .34], [.245, .37], [.21, .35]], METAL(), x, 0, z, 28);
+  olives(scene, x, .325, z, .19); solid(x, .2, z, .22, .2, .22);
+}
+function barrel(scene, solid, x, z) { // barril de madera abierto, hasta arriba
+  lathe(scene, [[0, 0], [.21, 0], [.25, .16], [.275, .36], [.25, .58], [.22, .72], [.2, .72], [.2, .68]], WOOD(), x, 0, z, 30);
+  for (const [y, r] of [[.09, .236], [.27, .266], [.47, .269], [.66, .235]]) lathe(scene, [[r, -.02], [r + .012, -.02], [r + .012, .02], [r, .02]], DARK(), x, y, z, 30);
+  olives(scene, x, .68, z, .18); solid(x, .37, z, .28, .37, .28);
+}
+
+const Y = new THREE.Vector3(0, 1, 0);
+function limb(p, a, b, r, mat) { // tramo redondeado entre dos puntos
+  const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), m = new THREE.Mesh(new THREE.CapsuleGeometry(r, d.length(), 4, 12), mat);
+  m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.castShadow = m.receiveShadow = true; p.add(m); return m;
+}
+const place = (scene, x, z, turn) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = turn; scene.add(g); return g; }; // turn = hacia dónde mira
+
+function chair(scene, solid, x, z, turn) {
+  const g = place(scene, x, z, turn), w = WOOD();
+  rbox(g, .44, .05, .42, w, 0, .45, 0, .015);
+  for (const a of [-.18, .18]) { for (const b of [-.17, .17]) rbox(g, .05, .44, .05, w, a, .22, b, .01); rbox(g, .05, .52, .05, w, a, .72, -.18, .01); }
+  for (const y of [.74, .92]) rbox(g, .4, .09, .035, w, 0, y, -.18, .012);
+  solid(x, .45, z, .22, .45, .22);
+}
+
+function person(scene, x, z, turn, shirt, cap, hair = 0x8c8a86, moustache = true) { // paisano sentado, con las manos en la mesa
+  const g = place(scene, x, z, turn), skin = paint(0xd79566, .65), cloth = paint(shirt, .85), legs = paint(0x3d4450, .9), hat = paint(cap, .9), hr = paint(hair, .9), black = paint(0x1c1512, .4);
+  const torso = lathe(g, [[0, .47], [.165, .48], [.17, .62], [.195, .86], [.165, 1.0], [.075, 1.07], [0, 1.08]], cloth, 0, 0, -.02, 24); torso.scale.z = .72;
+  for (const s of [-1, 1]) {
+    limb(g, [s * .09, .53, -.02], [s * .11, .53, .3], .072, legs); limb(g, [s * .11, .52, .31], [s * .11, .1, .34], .058, legs); rbox(g, .11, .08, .2, black, s * .11, .06, .39, .035);
+    limb(g, [s * .17, .97, -.02], [s * .25, .79, .1], .056, cloth); limb(g, [s * .25, .79, .1], [s * .13, .85, .36], .046, cloth); ball(g, .045, skin, s * .12, .85, .41);
+    ball(g, .03, skin, s * .128, 1.22, 0); ball(g, .016, black, s * .045, 1.245, .115); limb(g, [s * .025, 1.278, .118], [s * .072, 1.274, .105], .009, hr);
+    if (moustache) limb(g, [0, 1.175, .125], [s * .06, 1.163, .108], .016, hr);
+  }
+  rod(g, .05, .055, .08, skin, 0, 1.09, 0); ball(g, .128, skin, 0, 1.22, 0); ball(g, .028, skin, 0, 1.21, .128);
+  if (!moustache) limb(g, [-.03, 1.162, .114], [.03, 1.162, .114], .006, paint(0x9c4a3c, .6));
+  ball(g, .122, hr, 0, 1.232, -.022);
+  const top = ball(g, .14, hat, 0, 1.33, -.012); top.scale.set(1.06, .42, 1.08); rbox(g, .15, .022, .08, hat, 0, 1.318, .12, .01); ball(g, .016, hat, 0, 1.395, -.012); // la boina
+}
+
+function sheet(scene, x, y, z, turn) { // un papel escrito encima de la mesa
+  const m = panel(.21, .29, (g, w, h) => { g.fillStyle = '#fbf8ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#3a4252'; g.fillRect(18, 18, w * .5, 10); g.fillStyle = '#8b90a0'; for (let i = 0; i < 11; i++) g.fillRect(18, 46 + i * 15, (w - 36) * (.55 + .45 * Math.abs(Math.sin(i * 7))), 4); }, 148, 204);
+  m.rotation.set(-Math.PI / 2, 0, turn); m.position.set(x, y, z); scene.add(m);
+}
+
+function office(scene, solid) { // la mesa de los socios, con sus cuentas
+  const x = 3.3, z = 17.55, w = WOOD(), Y0 = .806;
+  rbox(scene, 1.35, .06, .7, w, x, .77, z, .015); rbox(scene, 1.25, .5, .035, w, x, .47, z - .31, .01);
+  for (const s of [-1, 1]) rbox(scene, .06, .74, .64, w, x + s * .62, .37, z, .012);
+  rbox(scene, .36, .46, .6, w, x + .42, .5, z, .015); for (const y of [.37, .52, .66]) rbox(scene, .12, .018, .018, METAL(), x + .42, y, z - .31, .006); // cajonera
+  solid(x, .4, z, .69, .4, .36);
+  for (const [dx, dz, t] of [[-.12, -.06, .15], [.02, .08, -.35], [-.36, -.12, .5], [.2, -.14, 2.9]]) sheet(scene, x + dx, Y0 + (dx + 1) * .002, z + dz, t);
+  for (let i = 0; i < 7; i++) rbox(scene, .24, .014, .31, paint(i % 3 ? 0xf4f0e2 : 0xe6d9a8, .9), x + .45 + Math.sin(i * 5) * .012, Y0 + i * .015, z + .08, .003); // montón de facturas
+  for (const [i, c] of [0x2f6a3f, 0xa8352c, 0x24517a].entries()) rbox(scene, .07, .3, .24, paint(c, .6), x - .6 + i * .078, Y0 + .15, z + .16, .008); // archivadores
+  rod(scene, .08, .09, .02, DARK(), x - .28, Y0 + .01, z + .2); rod(scene, .012, .012, .3, METAL(), x - .28, Y0 + .16, z + .2); rod(scene, .05, .1, .1, paint(0x2f6a3f, .35), x - .28, Y0 + .32, z + .2); // flexo
+  rbox(scene, .13, .03, .18, DARK(), x + .2, Y0 + .012, z + .2, .008); rod(scene, .008, .008, .16, paint(0x1f4fa0, .3), x + .06, Y0 + .012, z - .16).rotation.z = Math.PI / 2;
+  chair(scene, solid, x - .05, z + .65, Math.PI); person(scene, x - .05, z + .65, Math.PI, 0xd9d2bd, 0x4a3b2c, 0x3b2a1e, false); // quien lleva las cuentas
+  chair(scene, solid, x + .25, z - .75, -.25); // la silla de las visitas
 }
 
 export function buildRoom(scene, solid, wallM) {
@@ -58,11 +116,17 @@ export function buildRoom(scene, solid, wallM) {
   solid(lx, 1.1, lz, .05, 1.1, .6);
 
   machine(scene, solid);
-  const tx = 8.55, tz = 17.3; // mesa con mantel y un porrón
+  const tx = SOTERO.x, tz = 17.3; // la mesa de los parroquianos, con mantel, porrón y aceitunas para picar
   rbox(scene, 1.05, .06, .75, WOOD(), tx, .76, tz, .015); rbox(scene, .8, .012, .77, paint(0xb8362c, .9), tx, .797, tz, .004); for (const a of [-1, 1]) for (const b of [-1, 1]) rbox(scene, .07, .74, .07, WOOD(), tx + a * .46, .37, tz + b * .31, .012);
   solid(tx, .4, tz, .53, .4, .38);
-  lathe(scene, [[0, 0], [.07, 0], [.085, .09], [.03, .18], [.022, .24], [.028, .25]], paint(0x3f7a3a, .12, .2), tx - .18, .805, tz, 20); rod(scene, .035, .03, .08, paint(0xe8e1d0, .2), tx + .15, .845, tz - .12);
-  bucket(scene, solid, 2.45, 18.3); bucket(scene, solid, 3.05, 18.45);
+  lathe(scene, [[0, 0], [.07, 0], [.085, .09], [.03, .18], [.022, .24], [.028, .25]], paint(0x3f7a3a, .12, .2), tx - .26, .805, tz - .04, 20); rod(scene, .035, .03, .08, paint(0xe8e1d0, .2), tx + .28, .845, tz - .14);
+  lathe(scene, [[0, 0], [.07, 0], [.11, .045], [.095, .045]], paint(0xb06a3c, .5), tx + .02, .805, tz - .1, 24); olives(scene, tx + .02, .83, tz - .1, .075);
+  chair(scene, solid, SOTERO.x, SOTERO.z, Math.PI); person(scene, SOTERO.x, SOTERO.z, Math.PI, 0x5d7331, 0x2b2b2e); // Sotero
+  chair(scene, solid, tx + .78, tz, -Math.PI / 2); person(scene, tx + .78, tz, -Math.PI / 2, 0x8a3b32, 0x5a5348, 0x55504a);
+  chair(scene, solid, tx - .8, tz + .05, Math.PI / 2 + .25); chair(scene, solid, tx - .1, tz - .72, .15);
+  office(scene, solid);
+  for (const [bx, bz] of [[2.32, 18.45], [2.93, 18.52], [2.3, 17.83], [9.62, 18.45]]) barrel(scene, solid, bx, bz);
+  for (const [bx, bz] of [[4.3, 18.5], [4.8, 18.3], [2.35, 15.65], [2.9, 15.55], [7.45, 18.5]]) bucket(scene, solid, bx, bz);
   const s = sign(['Socios'], 1.1); s.position.set(3.2, 1.9, Z1 - T - .02); s.rotation.y = Math.PI; scene.add(s);
   const bulb = new THREE.PointLight(0xffd9a0, 7, 7.5, 1.4); bulb.position.set(6, 2.5, 16.8); scene.add(bulb);
   ball(scene, .08, new THREE.MeshStandardMaterial({ color:0xfff3cf, emissive:0xffd58a, emissiveIntensity:1.6 }), 6, 2.68, 16.8); rod(scene, .006, .006, .3, DARK(), 6, 2.84, 16.8);

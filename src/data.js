@@ -54,7 +54,7 @@ export const robotCap = l => 30 + l*30;
 export const trailerCap = l => [150,300,500,800,1200,1800][l];
 
 // 20 fincas seguidas, cada una se limpia una sola vez y es más grande y mejor pagada que la anterior
-const NAMES = ['La Era','El Cerrillo','Los Llanos','La Solana','La Sierra','El Pozo','La Higuera','Las Lomas','El Barranco','La Noria','El Chaparral','La Umbría','Los Cantos','La Fuente','El Collado','La Dehesa','Los Majanos','El Mirador','La Cumbre','La Abuela'];
+const NAMES = ['La Era','El Llano','La Membrilleja','Cuarto Alto','La Puebla','Las 700','El Cerro','Chalé de Masi','El Cerrillo','Cufraca','El de Abajo','La Dehesa','El Pozo','La Cañada','La Hoya','El Ventorro','La Vega','El Majuelo','La Abuela','Las 3000'];
 const ROWS = [1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,14,14,14,15,15];
 const VALUE = [1,2,2,3,3,4,4,5,6,7,8,9,10,11,12,13,14,15,16,18];
 let top = -2;

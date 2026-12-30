@@ -170,7 +170,7 @@ export function buildWorld(scene, renderer) {
   const remolques = PARCELS.map((p, i) => { if (!i) return RM; const m = RM.clone(); m.position.z = p.dumpZ; scene.add(m); for (const c of dumpSolids) solid(c.x, c.y, c.z + p.dumpZ - DZ, c.hx, c.hy, c.hz); return m; });
   const moveDump = i => { const z = PARCELS[i].dumpZ; dump.z = z; box.position.z = z; boxSolid.z = z; boxSolid.body?.setTranslation({ x:boxSolid.x, y:boxSolid.y, z }); };
 
-  // charcos de El Cerrillo: el barro
+  // charcos de El Llano: el barro
   { const pm = new THREE.MeshBasicMaterial({ color:0x3b2a18, transparent:true, opacity:.5, depthWrite:false }); for (let i = 0; i < 90; i++) { const x = rand(X0 + 2, X1 - 2), z = rand(PARCELS[7].z1 + 1, PARCELS[4].z0 - 1); if (Math.hypot(x - 6, z - 3) < 4) continue; const m = new THREE.Mesh(new THREE.CircleGeometry(rand(.4, 1.1), 20), pm); m.rotation.x = -Math.PI / 2; m.position.set(x, heightAt(x, z) + .03, z); m.scale.y = rand(.6, 1); scene.add(m); } }
 
   // ---------- cortijo ----------
