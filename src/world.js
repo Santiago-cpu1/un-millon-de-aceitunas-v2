@@ -129,6 +129,9 @@ export function buildWorld(scene, renderer) {
   const rs = sign(['REMOLQUE', 'echa aquí'], 1.15, '#5e8f1f'); rs.position.set(dump.x, 1.06, dump.z + HZ + .06); scene.add(rs);
   solid(dump.x, .36, dump.z, 1.7, .36, 1.05); for (const s of [-1, 1]) { solid(dump.x, 1.08, dump.z + s * HZ, 1.7, .38, .06); solid(dump.x + s * HX, 1.08, dump.z, .06, .38, 1.0); } solid(dump.x + 2.25, .4, dump.z, .5, .4, .2);
 
+  // charcos de El Cerrillo: el barro
+  { const pm = new THREE.MeshBasicMaterial({ color:0x3b2a18, transparent:true, opacity:.5, depthWrite:false }); for (let i = 0; i < 26; i++) { const x = rand(X0 + 2, X1 - 2), z = rand(-55, -29); if (Math.hypot(x - 6, z - 3) < 4) continue; const m = new THREE.Mesh(new THREE.CircleGeometry(rand(.4, 1.1), 20), pm); m.rotation.x = -Math.PI / 2; m.position.set(x, heightAt(x, z) + .03, z); m.scale.y = rand(.6, 1); scene.add(m); } }
+
   // ---------- cortijo ----------
   const wallM = textured('plaster', 0xffffff, .9), blue = paint(0x2573a8, .45), clay = paint(0xb9593a, .8);
   const tiles = (cx, y, cz, w, dep, rise, sides, ry = 0) => { const g = new THREE.CylinderGeometry(.13, .15, .5, 9, 1, true, 0, Math.PI); g.rotateY(-Math.PI / 2); g.rotateX(Math.PI / 2); const L = [], run = sides === 2 ? dep / 2 : dep, slope = Math.atan2(rise, run), n = Math.ceil(run / Math.cos(slope) / .42); const cols = Math.round(w / .27);

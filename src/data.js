@@ -38,8 +38,8 @@ export const robotCap = l => 20 + l*20;
 export const trailerCap = l => 1000 * (l+1);
 
 export const PARCELS = [
-  { name:'La Era',        z0:-2,  z1:-28, rows:2, cols:3, value:1 },
-  { name:'El Cerrillo',   z0:-28, z1:-56, rows:3, cols:3, value:2 },
-  { name:'Los Llanos',    z0:-56, z1:-88, rows:3, cols:4, value:4 },
+  { name:'La Era',        z0:-2,  z1:-28, rows:2, cols:4, value:1 },
+  { name:'El Cerrillo',   z0:-28, z1:-56, rows:3, cols:4, value:2 },
+  { name:'Los Llanos',    z0:-56, z1:-88, rows:4, cols:4, value:4 },
 ];
 export const UNLOCK_AT = 1;

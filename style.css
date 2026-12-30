@@ -48,3 +48,5 @@ h1{line-height:.9;font-weight:900;filter:drop-shadow(0 5px 0 #0004)}h1 span,h1 e
 .slot.golden .marq{background:linear-gradient(#ffe27a,#d99a12)}.slot.golden .reel{box-shadow:0 0 0 4px #ffe27a,0 0 0 7px #0c1c20,0 0 26px #ffc52e}
 .drop{position:absolute;top:34%;z-index:4;pointer-events:none;opacity:0;animation:drop 1.25s cubic-bezier(.4,0,.9,.6) forwards}@keyframes drop{0%{opacity:1;transform:translate(0,0)}25%{transform:translate(calc(var(--x)*.5),-90px) rotate(160deg)}90%{opacity:1}100%{opacity:0;transform:translate(var(--x),470px) rotate(620deg)}}
 .goldcard{width:460px;text-align:center;border:4px solid #e0a320}.goldpic svg{width:120px;height:120px;filter:drop-shadow(0 0 22px #ffc52e)}.goldcard h2{font-size:32px;margin:4px 0 8px}.goldcard p{font-size:15px;margin-bottom:18px}.two{display:flex;gap:10px}.two .go{flex:1;background:#6d9a22;color:#fff;font-weight:900;font-size:18px;border-radius:12px;padding:11px 8px}.two .alt{background:#e2323a}.two small{display:block;font-size:14px;opacity:.92}
+
+#streak{top:62px;right:16px;background:#f28a1e;color:#fff;border-radius:99px;padding:5px 14px;font-weight:900;font-size:16px;box-shadow:0 2px 8px #0003}
