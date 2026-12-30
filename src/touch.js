@@ -44,7 +44,7 @@ export function setupTouch({ P, keys, look, hold, use, next, panel, crouch, play
   tap(usar, () => action && use(action)); tap(herr, next); tap(mej, () => { cerrar(); panel(); }); tap(abrir, () => menu.classList.toggle('open')); tap(aga, () => aga.classList.toggle('on', crouch()));
   document.querySelector('#panel .foot span').innerHTML = '<button id="t-atras" class="madera">Atrás</button>';
   document.getElementById('t-atras').onclick = panel;
-  document.querySelector('#start p').innerHTML = 'Izquierda: moverte (empuja más para correr)<br>Arrastra para mirar · la mano verde recoge y varea';
+  document.querySelector('#start p').innerHTML = `<span>${ICON.menu.replace(/<path[^>]*>/, '<circle cx="24" cy="24" r="17" fill="none" stroke="#fff0cf" stroke-width="4"/><circle cx="24" cy="24" r="7" fill="#fff0cf"/>')}Muévete</span><span>${ICON.cambiar}Arrastra para mirar</span><span>${ICON.coger}Recoge y varea</span>`;
   addEventListener('contextmenu', e => e.preventDefault());
   return {
     state(on, c) { // qué se ve y qué hace «Usar»
