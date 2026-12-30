@@ -105,10 +105,10 @@ function kick(x, z, r, vx, vz, max = 5) {
   if (falling.size > MAX_LIVE - 40 || Math.hypot(vx, vz) < .4) return;
   for (const o of groundNear(x, z, r, max)) if (o.y < .3) { const a = o.x - x, b = o.z - z, d = Math.hypot(a, b) || 1; wake(o, vx * .45 + a / d * .7, rand(.3, .8), vz * .45 + b / d * .7); }
 }
-const nearTrees = (x, z, r) => W.trees.filter(t => Math.hypot(t.x - x, t.z - z) < r);
+const nearTrees = (x, z, r) => W.trees.filter(t => t.parcel <= S.parcel && Math.hypot(t.x - x, t.z - z) < r); // lo de una parcela cerrada no se toca
 function groundNear(x, z, radius, max) {
   const out = [];
-  for (const t of W.trees) if (Math.hypot(t.x - x, t.z - z) < radius + t.reach) for (const o of t.olives)
+  for (const t of W.trees) if (t.parcel <= S.parcel && Math.hypot(t.x - x, t.z - z) < radius + t.reach) for (const o of t.olives)
     if (o.state === GROUND && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
   return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, max);
 }
@@ -216,6 +216,10 @@ function useTool() {
       if (t.on === 'tree') { hit.forEach(knock); beep(220 + Math.random() * 80, .06, 'square', .05); return; }
       if (hit[0].y < 4.6) { if (!collect(hit)) fullWarn(); return; }
     }
+  }
+  if (t.on === 'ground') { // lo que tengas en la mira y a mano se coge como con la mano, también si está en una rama
+    const q = branchOnRay(from, dir, 3.2, .3 + .06 * S.lvl.qty, 1 + S.lvl.qty);
+    if (q.length) { if (!collect(q)) fullWarn(); return; }
   }
   // suelo
   if ((t.on === 'ground' || t.on === 'both') && dir.y < -.05) {
@@ -433,16 +437,16 @@ function runEggs(dt) {
   const gt = goldTree(), tw = (performance.now() / 1000) % 3.4; E.glint.visible = !!gt && !E.gold.visible && tw < .7; if (E.glint.visible) { const a = Math.atan2(P.pos.z - gt.z, P.pos.x - gt.x) + .35; E.glint.position.set(gt.x + Math.cos(a) * 2.2, 2.75, gt.z + Math.sin(a) * 2.2); E.glint.scale.setScalar(.5 * Math.sin(tw / .7 * Math.PI)); E.glint.material.rotation = tw * 1.5; }
 }
 // cuando quedan pocas, un haz de luz señala dónde están
-const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(.035, .035, 3, 8, 1, true).translate(0, 1.5, 0), new THREE.MeshBasicMaterial({ color:0xffe36b, transparent:true, opacity:.5, depthWrite:false, side:THREE.DoubleSide }), 25); beams.frustumCulled = false; beams.count = 0; scene.add(beams);
-// borde dorado en las últimas 20: una aceituna algo mayor pintada solo por detrás
-const rims = new THREE.InstancedMesh(NEAR, new THREE.MeshBasicMaterial({ color:0xffc21f, side:THREE.BackSide, toneMapped:false }), 20); rims.frustumCulled = false; rims.count = 0; scene.add(rims);
+// las últimas 20 llevan un borde dorado que se ve aunque estén entre las hojas
+const rimTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (const [w, col] of [[22, '#6b4300'], [14, '#ffc21f'], [4, '#fff1a8']]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.arc(64, 64, 49, 0, 6.29); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const rimMat = new THREE.SpriteMaterial({ map:rimTex, depthTest:false, depthWrite:false, toneMapped:false, fog:false });
+const rims = Array.from({ length:20 }, () => { const m = new THREE.Sprite(rimMat); m.visible = false; m.renderOrder = 10; scene.add(m); return m; });
 let last20 = [];
 function outline() {
-  let n = 0; for (const o of last20) { if (o.state === GONE) continue; const d = Math.hypot(o.x - P.pos.x, o.y - P.pos.y, o.z - P.pos.z); // de lejos el borde engorda para que se siga viendo
-    dummy.position.set(o.x, o.y, o.z); dummy.quaternion.copy(o.q); dummy.scale.setScalar(o.size * Math.min(2.6, 1.45 + Math.max(0, d - 4) * .09)); dummy.updateMatrix(); rims.setMatrixAt(n++, dummy.matrix); }
-  rims.count = n; rims.instanceMatrix.needsUpdate = true;
+  rims.forEach((m, i) => { const o = last20[i]; m.visible = !!o && o.state !== GONE; if (!m.visible) return; m.position.set(o.x, o.y, o.z);
+    m.scale.setScalar(Math.max(.19 * o.size, m.position.distanceTo(camera.position) * .024)); }); // de lejos el aro crece para que se siga viendo
 }
-function pointLast() { let n = 0; last20 = total(S.parcel) - S.taken[S.parcel] <= 20 ? W.trees.filter(t => t.parcel === S.parcel).flatMap(t => t.olives.filter(o => o.state !== GONE)).slice(0, 20) : []; const left = total(S.parcel) - S.taken[S.parcel]; if (left <= 25) for (const t of W.trees) if (t.parcel === S.parcel) for (const o of t.olives) if (o.state !== GONE && n < 25) { dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); beams.setMatrixAt(n++, dummy.matrix); } beams.count = n; beams.instanceMatrix.needsUpdate = true; }
+function pointLast() { last20 = total(S.parcel) - S.taken[S.parcel] <= 20 ? W.trees.filter(t => t.parcel === S.parcel).flatMap(t => t.olives.filter(o => o.state !== GONE)).slice(0, 20) : []; }
 
 // ---------- progreso ----------
 const total = p => W.trees.filter(t => t.parcel === p).length * (PER_GROUND + PER_BRANCH);
@@ -623,4 +627,4 @@ requestAnimationFrame(loop);
 
 // para probar desde la consola
 $('play').disabled = false; $('play').textContent = 'Jugar';
-window.__game = { rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, beams, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
+window.__game = { rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
