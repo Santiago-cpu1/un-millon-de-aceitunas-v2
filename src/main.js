@@ -19,7 +19,22 @@ const SAVE = 'aceitunas-v3'; // 20 fincas: partida nueva, sin borrar la anterior
 const fresh = () => ({ money:0, lvl:Object.fromEntries(UPGRADES.map(u => [u.id, 0])), owned:['manos'], tool:'manos',
   bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), keyReady:0, hasKey:0, time:0, total:0, done:false, eggs:{}, sold:0, gold:0, goldTrees:null });
 let S = fresh();
-try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s) S = { ...S, ...s, lvl:{ ...S.lvl, ...s.lvl } }; } catch {}
+// una partida estropeada o tocada a mano nunca debe impedir que el juego arranque: cada dato se comprueba y, si no vale, se queda el inicial
+const num = (v, max = 1e15) => typeof v === 'boolean' ? +v : Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : 0;
+const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+function clean(raw) {
+  const s = obj(raw), d = fresh();
+  for (const k of ['money', 'bag', 'bagValue', 'keyReady', 'hasKey', 'time', 'total', 'sold', 'gold', 'riding', 'lunch']) if (k in s) d[k] = num(s[k]);
+  for (const u of UPGRADES) d.lvl[u.id] = Math.floor(num(obj(s.lvl)[u.id], u.max ?? 99));
+  if (Array.isArray(s.owned)) d.owned = ['manos', ...TOOLS.map(t => t.id).filter(id => id !== 'manos' && s.owned.includes(id))];
+  if (d.owned.includes(s.tool)) d.tool = s.tool;
+  d.parcel = Math.floor(num(s.parcel, PARCELS.length - 1)); d.done = s.done === true;
+  if (Array.isArray(s.taken)) d.taken = PARCELS.map((_, i) => num(s.taken[i]));
+  for (const [k, v] of Object.entries(obj(s.eggs))) if (/^[a-z][a-z0-9]{0,23}$/i.test(k)) d.eggs[k] = num(v);
+  if (Array.isArray(s.goldTrees)) d.goldTrees = PARCELS.map((_, i) => Math.floor(num(s.goldTrees[i])));
+  return d;
+}
+try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s) S = clean(s); } catch {}
 if (S.riding) { S.money += Math.round(S.riding * (1 + .2 * S.lvl.value)); S.riding = 0; } // lo que llevaban tractor y robots al cerrar, ya cobrado
 const save = () => { S.riding = riding(); localStorage.setItem(SAVE, JSON.stringify(S)); };
 
