@@ -1,3 +1,4 @@
+import { TOUCH, setupTouch } from './touch.js';
 import * as THREE from 'three';
 import { TOOLS, UPGRADES, PARCELS, FARDO_MAX, capacity, robotCap, trailerCap } from './data.js';
 import { buildWorld, rand } from './world.js';
@@ -160,7 +161,7 @@ function crouch(on) { // cambia también el cuerpo físico, así cabe por huecos
 }
 const keys = {};
 let mouse = false;
-const playing = () => document.pointerLockElement === $('c');
+const playing = () => TOUCH ? $('start').classList.contains('hidden') && !panelOpen() && !coop.isOpen && $('fin').classList.contains('hidden') : document.pointerLockElement === $('c');
 const stat = () => {
   const t = TOOLS.find(t => t.id === S.tool), L = S.lvl;
   const hand = t.id === 'manos', count = hand ? 1 + L.qty : [t.count, ...t.levels][L['l_' + t.id]];
@@ -397,7 +398,7 @@ function dismount() {
 }
 function drive(dt) {
   const sl = SLOW[zoneAt(T.g.position.z)];
-  const gas = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), turn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  const gas = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + (P.jf || 0), turn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0) - (P.jx || 0);
   T.speed += (gas * (gas < 0 ? 2.6 : 5.5) * sl - T.speed) * Math.min(1, dt * 1.8);
   const p = T.g.position, yaw = T.yaw + turn * dt * 1.25 * Math.max(-1, Math.min(1, T.speed / 2.5)), n = { x:p.x + Math.sin(yaw) * T.speed * dt, z:p.z + Math.cos(yaw) * T.speed * dt };
   let ty = T.tyaw + T.speed * dt / 2 * Math.sin(yaw - T.tyaw); const bend = Math.atan2(Math.sin(yaw - ty), Math.cos(yaw - ty)); if (Math.abs(bend) > 1) ty = yaw - Math.sign(bend);
@@ -420,7 +421,7 @@ const riding = () => T.value + bots.reduce((n, b) => n + b.value, 0);
 const E = W.eggs, saw = { bows:0, digs:0, bow:0, rise:0, pot:0, hits:0, hitAt:0, drop:null, near:1e9 };
 const coop = createCoop({ root:$('coop'), money:() => S.money, change:n => { S.money += n; save(); }, refresh:() => hud(), gold:() => S.gold, setGold:v => { S.gold = v; save(); }, beep, onClose:lock,
   onKeep:() => { P.teleport(SLOT.x, SLOT.z - 1.5); P.yaw = Math.PI; P.pitch = -.22; camera.position.copy(P.pos); camera.rotation.set(0, P.yaw, 0); renderer.clear(); renderer.render(scene, camera); coop.slot(true); } });
-function lock() { try { $('c').requestPointerLock()?.catch?.(() => {}); } catch {} } // tras pulsar Esc el navegador puede negarse un momento: se sigue con un clic
+function lock() { if (TOUCH) return; try { $('c').requestPointerLock()?.catch?.(() => {}); } catch {} } // tras pulsar Esc el navegador puede negarse un momento: se sigue con un clic
 const openCoop = f => { mouse = false; document.exitPointerLock(); f(); };
 const goldTree = () => { // un olivo secreto por parcela, distinto en cada campaña
   S.goldTrees ??= PARCELS.map((_, p) => Math.floor(Math.random() * W.trees.filter(t => t.parcel === p).length)); return !S.parcel || S.eggs['oro' + S.parcel] ? null : W.trees.filter(t => t.parcel === S.parcel)[S.goldTrees[S.parcel]]; };
@@ -595,14 +596,14 @@ let music = null, wantMusic = localStorage.getItem('aceitunas-musica') !== 'no';
 const musicLabel = () => $('musica').querySelector('span').textContent = wantMusic ? 'Música' : 'Sin música';
 function toggleMusic() { wantMusic = !wantMusic; localStorage.setItem('aceitunas-musica', wantMusic ? 'si' : 'no'); music?.set(wantMusic); musicLabel(); }
 musicLabel(); $('musica').onclick = () => { toggleMusic(); if ($('start').classList.contains('hidden')) lock(); };
-$('play').onclick = () => { audio ??= new AudioContext(); music ??= createMusic(audio); music.set(wantMusic); $('start').classList.add('hidden'); lock(); };
+$('play').onclick = () => { touch?.full(); audio ??= new AudioContext(); music ??= createMusic(audio); music.set(wantMusic); $('start').classList.add('hidden'); lock(); };
 $('c').onclick = () => { if (!playing() && !panelOpen() && !coop.isOpen) lock(); };
 addEventListener('mousemove', e => {
   if (!playing()) return;
   P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022));
 });
-addEventListener('mousedown', e => { if (playing() && e.button === 0) mouse = true; });
-addEventListener('mouseup', () => mouse = false);
+addEventListener('mousedown', e => { if (!TOUCH && playing() && e.button === 0) mouse = true; });
+addEventListener('mouseup', () => { if (!TOUCH) mouse = false; });
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Tab') { e.preventDefault(); if (coop.isOpen) coop.close(); else if ($('start').classList.contains('hidden')) togglePanel(); }
@@ -617,6 +618,12 @@ addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { mouse = false; for (const k in keys) keys[k] = false; });
 addEventListener('beforeunload', () => { if (S) save(); });
 
+// ---------- móvil ----------
+const touch = TOUCH ? setupTouch({ P, keys, playing,
+  look:(dx, dy) => { P.yaw -= dx; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - dy)); },
+  hold:v => mouse = v, use:c => { c.run(); save(); }, panel:() => { if (!coop.isOpen && $('start').classList.contains('hidden')) togglePanel(); }, crouch:() => keys.KeyC = !keys.KeyC,
+  next:() => { if (P.driving) return; const l = slots(); equip(l[(Math.max(0, l.indexOf(S.tool)) + 1) % l.length]); } }) : null;
+
 // ---------- bucle ----------
 if (!slots().includes(S.tool)) S.tool = slots()[0];
 openGates(); applyUpgrades(); refreshStands(); syncEggs(); equip(S.tool); // primero la finca, para que los robots salgan junto a su remolque
@@ -624,14 +631,14 @@ if (S.parcel) { T.g.position.set(-9, 0, W.dump.z); T.yaw = T.tyaw = -Math.PI / 2
 let last = performance.now(), slow = 0, tick = 0;
 // calidad automática: si el equipo no llega, baja resolución, hierba, sombras y aceitunas lejanas; si le sobra, sube
 const LEVELS = [[.7, 1500, 12, 26], [.75, 2500, 8, 36], [.85, 3500, 6, 60], [.9, 6000, 4, 60], [1, 9000, 3, 60], [1.25, 12000, 2, 60], [1.5, 13000, 2, 60]];
-const Q = { level:4, shadow:3, far:60, n:0, t:0, wait:2, top:6 };
+const Q = { level:4, shadow:3, far:60, n:0, t:0, wait:2, top:TOUCH ? 4 : 6 };
 function setQuality(l) { Q.level = l; const [pr, g, s, far] = LEVELS[l]; renderer.setPixelRatio(Math.min(devicePixelRatio * Math.min(1, pr), pr)); W.setGrass(g); Q.shadow = s; Q.far = far; }
 function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y más niveles de golpe
   if (document.hidden || real > 1) { Q.n = Q.t = 0; return; }
   if ((Q.wait -= real) > 0) return; Q.n++; Q.t += real; if (Q.t < (Q.n / Q.t < 30 ? 1 : 2)) return; const fps = Q.n / Q.t; Q.n = Q.t = 0;
   if (fps < 48 && Q.level > 0) { const l = Math.max(0, Q.level - (fps < 20 ? 3 : fps < 32 ? 2 : 1)); Q.top = Math.max(l, Q.level - 1); setQuality(l); Q.wait = .5; } else if (fps > 58 && Q.level < Q.top) { setQuality(Q.level + 1); Q.wait = 1; }
 }
-setQuality(4);
+setQuality(TOUCH ? 2 : 4);
 // tu finca se ve entera, con sus aceitunas, estés donde estés; las demás solo de cerca
 function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = !!S.lvl.fardos && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
 lod();
@@ -640,7 +647,7 @@ function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segun
   let moving = 0; runEggs(dt); runFx(dt); if (!P.driving) crouch(!!keys.KeyC);
   if (P.driving) drive(dt);
   else {
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), len = Math.hypot(f, s) || 1, v = 3.6 * (1 + .1 * S.lvl.walk) * SLOW[zoneAt(P.pos.z)] * (P.crouch ? .5 : keys.ShiftLeft ? 1.6 : 1) / len;
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + (P.jf || 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + (P.jx || 0), len = Math.max(1, Math.hypot(f, s)), v = 3.6 * (1 + .1 * S.lvl.walk) * SLOW[zoneAt(P.pos.z)] * (P.crouch ? .5 : keys.ShiftLeft ? 1.6 : 1) / len;
     const vx = (-Math.sin(P.yaw) * f + Math.cos(P.yaw) * s) * v, vz = (-Math.cos(P.yaw) * f - Math.sin(P.yaw) * s) * v; moving = Math.hypot(vx, vz);
     P.vy = P.ground && P.vy <= 0 ? (keys.Space && !P.crouch ? 4.3 : -1) : P.vy - 12 * dt;
     const m = P.a.move(vx * dt, P.vy * dt, vz * dt); P.ground = m.ground; if (P.vy > 0 && m.y - P.a.p.y < P.vy * dt * .3) P.vy = 0;
@@ -661,12 +668,14 @@ function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segun
   runBots(dt); PH.step(dt); runOlives(dt); outline(); runFlyers(dt); W.update(dt, P.pos);
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
-  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); for (const g of PAISANOS) g.visible = Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) < 16; const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : S.keyReady ? 'La llave está en la cajita, al lado del remolque' : S.hasKey ? 'Con la llave, abre la cancela del final de la finca' : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
+  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); for (const g of PAISANOS) g.visible = Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) < 16; const c = lastCtx = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : S.keyReady ? 'La llave está en la cajita, al lado del remolque' : S.hasKey ? 'Con la llave, abre la cancela del final de la finca' : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; if (TOUCH) $('hint').textContent = $('hint').textContent.replace(/^E: /, 'Usar: ').replace('mantén clic', 'mantén «Coger»'); }
   if (!paint) return;
   if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
   renderer.clear(); renderer.render(scene, camera); if (!P.driving && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
 }
+let lastCtx = null;
 function loop(now) {
+  touch?.state(playing(), lastCtx);
   const real = (now - last) / 1000; let dt = Math.min(.15, real); last = now;
   if (!panelOpen() && !coop.isOpen && $('fin').classList.contains('hidden')) { for (; dt > .05; dt -= .05) frame(.05, false); frame(dt); autoQuality(real); scene.fog.color.lerp(new THREE.Color(FOG[zoneAt(P.pos.z)]), Math.min(1, dt * 1.5)); }
   requestAnimationFrame(loop);
