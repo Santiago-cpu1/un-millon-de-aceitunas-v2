@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TOOLS, UPGRADES, PARCELS, UNLOCK_AT, SEASONS, FARDO_MAX, capacity, robotCap, trailerCap } from './data.js';
+import { TOOLS, UPGRADES, PARCELS, FARDO_MAX, capacity, robotCap, trailerCap } from './data.js';
 import { buildWorld, rand } from './world.js';
 import { toolModel, robotModel, tractorModel, trailerModel, paint } from './models.js';
 import { createPhysics } from './physics.js';
@@ -11,11 +11,11 @@ import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
 
 const $ = id => document.getElementById(id);
-const SAVE = 'aceitunas-v2'; // curva nueva: partida nueva, sin borrar la anterior
+const SAVE = 'aceitunas-v3'; // 20 fincas: partida nueva, sin borrar la anterior
 
 // ---------- estado ----------
 const fresh = () => ({ money:0, lvl:Object.fromEntries(UPGRADES.map(u => [u.id, 0])), owned:['manos'], tool:'manos',
-  bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), season:1, tanda:0, time:0, total:0, done:false, eggs:{}, sold:0, gold:0, goldTrees:null });
+  bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), keyReady:0, hasKey:0, time:0, total:0, done:false, eggs:{}, sold:0, gold:0, goldTrees:null });
 let S = fresh();
 try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s) S = { ...S, ...s, lvl:{ ...S.lvl, ...s.lvl } }; } catch {}
 if (S.riding) { S.money += Math.round(S.riding * (1 + .2 * S.lvl.value)); S.riding = 0; } // lo que llevaban tractor y robots al cerrar, ya cobrado
@@ -39,59 +39,63 @@ const PH = await createPhysics(W);
 
 // ---------- aceitunas: una malla por olivo, con versión sencilla de lejos ----------
 const PER_GROUND = 420, PER_BRANCH = 190, PER = PER_GROUND + PER_BRANCH;
-// partidas guardadas con otra cantidad por olivo: se conserva el avance en proporción
-if (S.per !== PER) { S.taken = S.taken.map(n => Math.floor(n * PER / (S.per || 420))); S.per = PER; }
 const NEAR = new THREE.SphereGeometry(.05, 10, 7).scale(1, 1.32, 1), FAR = new THREE.IcosahedronGeometry(.055, 0).scale(1, 1.3, 1);
 const oliveMat = new THREE.MeshStandardMaterial({ roughness:.24 });
 const oliveFar = new THREE.MeshLambertMaterial();
 const olives = [], dummy = new THREE.Object3D(), color = new THREE.Color();
 const GROUND = 0, BRANCH = 1, FALLING = 2, GONE = 3;
 const falling = new Set(), queue = [];
-for (const t of W.trees) {
-  t.mesh = new THREE.InstancedMesh(FAR, oliveFar, PER); t.mesh.receiveShadow = true;
-  t.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.x, 1.5, t.z), 7); scene.add(t.mesh);
-}
 function draw(o) {
   dummy.position.set(o.x, o.y, o.z); dummy.quaternion.copy(o.q); dummy.scale.setScalar(o.state === GONE ? 0 : o.size); dummy.updateMatrix();
   o.tree.mesh.setMatrixAt(o.k, dummy.matrix); o.tree.mesh.instanceMatrix.needsUpdate = true;
 }
-function spawnOlives() {
-  for (const o of falling) PH.remove(o.body);
-  olives.length = queue.length = 0; falling.clear();
-  const e = new THREE.Euler();
+// solo existen las aceitunas de la finca actual y de la siguiente: así 20 fincas no pesan más que dos
+const filled = new Set(), CS = { ground:[0x24131f, 0x43203a, 0x1b1018, 0x5b2743, 0x7c8f24], branch:[0x86a01f, 0x9cb52c, 0x5b2743, 0x24131f, 0x7c8f24] };
+function fillParcel(p) {
+  const e = new THREE.Euler(); filled.add(p);
   for (const t of W.trees) {
-    t.olives = []; t.reach = 3.2; const grid = new Set();
+    if (t.parcel !== p) continue;
+    t.mesh = new THREE.InstancedMesh(FAR, oliveFar, PER); t.mesh.receiveShadow = true; t.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.x, 1.5, t.z), 7); scene.add(t.mesh);
+    t.olives = []; t.reach = 3.2; t.left = PER; const grid = new Set();
     for (let k = 0; k < PER; k++) {
-      const o = { k, tree:t, parcel:t.parcel, size:rand(.85, 1.18), q:new THREE.Quaternion() };
+      const o = { k, tree:t, parcel:p, size:rand(.85, 1.18), q:new THREE.Quaternion() };
       if (k < PER_GROUND) {
         let tries = 0, key; // sin montarse unas en otras
         do { const a = rand(0, 6.283), r = .75 + Math.sqrt(rand(0, 1)) * 2.35; o.x = t.x + Math.cos(a) * r; o.z = t.z + Math.sin(a) * r; key = `${Math.round(o.x / .13)},${Math.round(o.z / .13)}`; } while (grid.has(key) && tries++ < 12);
         grid.add(key); o.y = .05; o.state = GROUND; o.q.setFromEuler(e.set(1.57 + rand(-.25, .25), rand(0, 6.28), rand(0, 6.28)));
       } else {
-        const p = t.tips[Math.floor(rand(0, t.tips.length))]; o.x = p[0] + rand(-.16, .16); o.y = p[1] - rand(-.06, .18); o.z = p[2] + rand(-.16, .16); o.state = BRANCH; o.q.setFromEuler(e.set(rand(-.3, .3), 0, rand(-.3, .3)));
+        const q = t.tips[Math.floor(rand(0, t.tips.length))]; o.x = q[0] + rand(-.16, .16); o.y = q[1] - rand(-.06, .18); o.z = q[2] + rand(-.16, .16); o.state = BRANCH; o.q.setFromEuler(e.set(rand(-.3, .3), 0, rand(-.3, .3)));
       }
       olives.push(o); t.olives.push(o);
-      const cs = o.state ? [0x86a01f, 0x9cb52c, 0x5b2743, 0x24131f, 0x7c8f24] : [0x24131f, 0x43203a, 0x1b1018, 0x5b2743, 0x7c8f24];
-      t.mesh.setColorAt(k, color.setHex(cs[Math.floor(rand(0, 5))])); draw(o);
+      t.mesh.setColorAt(k, color.setHex((o.state ? CS.branch : CS.ground)[Math.floor(rand(0, 5))])); draw(o);
     }
     t.mesh.instanceColor.needsUpdate = true;
   }
-  PARCELS.forEach((_, p) => { let n = S.taken[p]; for (const o of olives) { if (!n) break; if (o.parcel === p) { o.state = GONE; draw(o); n--; } } });
+}
+for (const t of W.trees) { t.olives = []; t.reach = 3.2; t.mesh = null; t.left = PER; }
+function spawnOlives() {
+  const keep = [S.parcel, S.parcel + 1].filter(p => p < PARCELS.length);
+  for (const t of W.trees) if (t.mesh && !keep.includes(t.parcel)) { for (const o of t.olives) if (o.body) { PH.remove(o.body); falling.delete(o); } scene.remove(t.mesh); t.mesh.dispose(); t.mesh = null; t.olives = []; }
+  for (const p of [...filled]) if (!keep.includes(p)) filled.delete(p);
+  olives.splice(0, olives.length, ...olives.filter(o => keep.includes(o.parcel))); queue.splice(0, queue.length, ...queue.filter(o => keep.includes(o.parcel)));
+  for (const p of keep) if (!filled.has(p)) fillParcel(p);
 }
 spawnOlives();
+{ let n = S.taken[S.parcel]; for (const o of olives) { if (!n) break; if (o.parcel === S.parcel) { o.state = GONE; o.tree.left--; draw(o); n--; } } } // lo ya cogido al cargar
 
 // barro en El Cerrillo y frío en Los Llanos: se anda y se trabaja más despacio, y cambia el ambiente
-const zoneAt = z => { const i = PARCELS.findIndex(p => z > p.z1); return i < 0 ? PARCELS.length - 1 : i; };
+const parcelAt = z => { const i = PARCELS.findIndex(p => z > p.z1); return i < 0 ? PARCELS.length - 1 : i; };
+const zoneAt = z => Math.min(4, Math.floor(parcelAt(z) / 4)); // cada 4 fincas cambia el ambiente
 const SLOW = [1, .85, .75, .85, .75], ZONE_TXT = ['', 'Barro: andas y trabajas más despacio', 'Frío: el cuerpo tarda en responder', 'Solana: el calor pesa', 'Sierra: cuesta arriba se anda peor'], FOG = [0xb4dcf0, 0xc9b98f, 0xd9e8f4, 0xf2dcb4, 0xbccbe0];
-const worth = o => PARCELS[o.parcel].value * S.season;
-function take(o) { if (o.body) { PH.remove(o.body); o.body = null; } o.state = GONE; falling.delete(o); draw(o); S.taken[o.parcel]++; S.total++; return worth(o); }
+const worth = o => PARCELS[o.parcel].value;
+function take(o) { if (o.body) { PH.remove(o.body); o.body = null; } o.state = GONE; falling.delete(o); draw(o); S.taken[o.parcel]++; S.total++; if (--o.tree.left === 0) treeDone(o.tree); return worth(o); }
 const MAX_LIVE = 240;
 function wake(o, vx, vy, vz) { o.state = FALLING; o.age = 0; o.body = PH.olive(o, vx, vy, vz); falling.add(o); }
 function knock(o) { if (o.queued) return; o.queued = true; queue.push(o); }
 // si acaba encima de un muro, dentro del remolque o fuera de la finca, vuelve al pie de su olivo: siempre se puede llegar al 100%
 function rescue(o) {
   const limit = PARCELS[S.parcel].z1 + .45;
-  if (o.y < .3 && Math.abs(o.x) < 17.7 && o.z < 19.6 && o.z > (o.parcel > S.parcel ? -87.6 : limit)) return;
+  if (o.y < .3 && Math.abs(o.x) < 17.7 && o.z < 19.6 && o.z > (o.parcel > S.parcel ? PARCELS[o.parcel].z1 + .45 : limit)) return;
   const a = rand(0, 6.283); o.x = o.tree.x + Math.cos(a) * 1.8; o.z = o.tree.z + Math.sin(a) * 1.8; o.y = .05;
 }
 function runOlives(dt) {
@@ -183,7 +187,7 @@ function runFlyers(dt) {
 }
 function pour(from, n) { // al remolque, por arriba, y salen monedas
   S.sold = (S.sold + n) % 3000;
-  const W0 = W.dump; for (let i = 0; i < Math.min(n, 45); i++) fly(from.clone().add(new THREE.Vector3(rand(-.15, .15), rand(-.1, .1), rand(-.15, .15))), new THREE.Vector3(W0.x + rand(-1.2, 1.2), .95, W0.z + rand(-.6, .6)), .75, 1.5, false, i * .014);
+  const W0 = nearDump(from); for (let i = 0; i < Math.min(n, 45); i++) fly(from.clone().add(new THREE.Vector3(rand(-.15, .15), rand(-.1, .1), rand(-.15, .15))), new THREE.Vector3(W0.x + rand(-1.2, 1.2), .95, W0.z + rand(-.6, .6)), .75, 1.5, false, i * .014);
   for (let i = 0; i < Math.min(12, 2 + n / 8); i++) { const a = rand(0, 6.28); fly(new THREE.Vector3(W0.x, 1.2, W0.z), new THREE.Vector3(W0.x + Math.cos(a) * .8, 1.75, W0.z + Math.sin(a) * .6), .8, 1.1, true, .6 + i * .04); }
 }
 
@@ -248,16 +252,18 @@ function context() {
   const dir = camera.getWorldDirection(new THREE.Vector3());
   const facing = p => { const v = p.clone().sub(camera.position); const d = v.length(); return { d, dot:v.divideScalar(d).dot(dir) }; };
   if (P.driving) {
-    if (T.load && Math.hypot(T.g.position.x - W.dump.x, T.g.position.z - W.dump.z) < 5.5)
+    if (T.load && Math.hypot(T.g.position.x - nearDump(T.g.position).x, T.g.position.z - nearDump(T.g.position).z) < 5.5)
       return { text:`E: descargar el tractor (${T.load})`, run:() => { pour(T.trailer.position.clone().setY(1.3), T.load); sell(T.load, T.value); T.load = 0; T.value = 0; } };
     return { text:'E: bajar del tractor', run:dismount };
   }
-  const well = facing(W.dump.clone().setY(1));
+  if (S.keyReady) { const b = W.box.position, f = facing(new THREE.Vector3(b.x, 1.1, b.z)); if (f.d < 3.2 && f.dot > .75) return { text:'E: coger la llave', run:takeKey }; }
+  if (S.hasKey && Math.abs(P.pos.x) < 3 && Math.abs(P.pos.z - PARCELS[S.parcel].z1) < 2.6) return { text:'E: abrir la cancela', run:openNext };
+  const well = facing(nearDump(P.pos).clone().setY(1));
   if (well.d < 4.2 && well.dot > .55)
     return S.bag ? { text:`E: echar ${S.bag} ${S.bag === 1 ? 'aceituna' : 'aceitunas'} al remolque`, run:() => { pour(P.pos.clone().setY(P.pos.y - .4), S.bag); sell(S.bag, S.bagValue); S.bag = 0; S.bagValue = 0; } }
                  : { text:'El remolque. Echa aquí las aceitunas y te las pagan.' };
   { const v = new THREE.Vector3(), near = (o, r, y = .2) => { const f = facing(v.set(o.x, y, o.z)); return f.d < r && f.dot > .86 || Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < Math.min(1.2, r * .5); };
-    if (!rato.hint() && near(BAG, 2.4, .65)) { const tramo = `${S.season}-${S.parcel}`; return S.lunch === tramo ? { text:'Ya has almorzado en este tramo' } : { text:'E: almorzar', run:() => rato.lunch(() => { S.lunch = tramo; save(); }) }; } // una vez por tramo
+    if (!rato.hint() && near(BAG, 2.4, .65)) { const tramo = S.parcel; return S.lunch === tramo ? { text:'Ya has almorzado en este tramo' } : { text:'E: almorzar', run:() => rato.lunch(() => { S.lunch = tramo; save(); }) }; } // una vez por tramo
     if (P.pos.z > 15.2 && near(SLOT, 2.4, 1.15)) return { text:'E: jugar a la tragaperras', run:() => openCoop(() => coop.slot()) };
     if (E.gold.visible && near(E.gold.position, 3.2)) return { text:'E: ¡una aceituna de oro!', run:takeGold };
     const st = E.stones.find(q => !q.away); if (st && near({ x:st.from[0] * .5 - 8.1, z:st.from[2] }, 1.9)) return { text:'E: apartar la piedra', run:moveStone };
@@ -273,7 +279,7 @@ function context() {
       if (S.owned.includes(t.id)) return { text:`${t.name}: ya la tienes` };
       return { text:`E: comprar ${t.name} (${t.price} €). ${t.desc}`, run:() => {
         if (S.money < t.price) return toast('No te llega');
-        S.money -= t.price; S.owned.push(t.id); refreshStands(); equip(t.id); toast(`¡${t.name}!`); beep(660, .25);
+        S.money -= t.price; S.owned.push(t.id); S.lvl['get_' + t.id] = 1; refreshStands(); equip(t.id); toast(`¡${t.name}!`); beep(660, .25);
       } };
     }
   }
@@ -353,8 +359,14 @@ const T = { g:tractorModel(), trailer:trailerModel(), speed:0, yaw:Math.PI, tyaw
 T.g.position.set(12.4, 0, 8); scene.add(T.g, T.trailer);
 T.heap = new THREE.InstancedMesh(NEAR, oliveMat.clone(), 420); T.heap.material.color.setHex(0x3a1c30); T.heap.frustumCulled = false; T.trailer.add(T.heap);
 for (let i = 0; i < 420; i++) { dummy.position.set(rand(-.73, .73), .72 + i / 420 * .5, -2 + rand(-.92, .92)); dummy.rotation.set(rand(0, 6), rand(0, 6), 0); dummy.scale.setScalar(1.35); dummy.updateMatrix(); T.heap.setMatrixAt(i, dummy.matrix); }
-const pile = new THREE.InstancedMesh(NEAR, T.heap.material, 520); pile.position.copy(W.dump); pile.frustumCulled = false; scene.add(pile);
-for (let i = 0; i < 520; i++) { dummy.position.set(rand(-1.55, 1.55), .76 + i / 520 * .5, rand(-.88, .88)); dummy.rotation.set(rand(0, 6), rand(0, 6), 0); dummy.scale.setScalar(1.45); dummy.updateMatrix(); pile.setMatrixAt(i, dummy.matrix); }
+// un montón por remolque: un bloque que crece y una capa de aceitunas encima, copetuda al llenarse
+const TOPN = 620, topM = new THREE.InstancedMesh(NEAR, T.heap.material, TOPN), massG = new THREE.BoxGeometry(3.22, 1, 1.9).translate(0, .5, 0), massM = new THREE.MeshStandardMaterial({ color:0x24131c, roughness:.6 });
+for (let i = 0; i < TOPN; i++) { const x = rand(-1.55, 1.55), z = rand(-.9, .9); dummy.position.set(x, rand(-.02, .05) + .2 * Math.max(0, 1 - (x / 1.6) ** 2) * Math.max(0, 1 - (z / .95) ** 2), z); dummy.rotation.set(rand(0, 6), rand(0, 6), 0); dummy.scale.setScalar(1.45); dummy.updateMatrix(); topM.setMatrixAt(i, dummy.matrix); }
+const heaps = W.remolques.map(r => { const mass = new THREE.Mesh(massG, massM), top = new THREE.InstancedMesh(NEAR, T.heap.material, TOPN); top.instanceMatrix = topM.instanceMatrix; mass.position.y = .72; mass.receiveShadow = top.receiveShadow = true; mass.visible = top.visible = false; top.frustumCulled = false; r.add(mass, top); return { mass, top }; });
+function fillHeaps() {
+  heaps.forEach((h, p) => { const f = p < S.parcel ? 1 : p === S.parcel ? Math.min(1, S.taken[p] / total(p)) : 0; h.mass.visible = h.top.visible = f > 0; h.mass.scale.y = .02 + f * .72; h.top.position.y = .74 + f * .72; h.top.count = Math.ceil(TOPN * Math.min(1, .08 + f * 4)); });
+}
+const nearDump = from => W.remolques.slice(0, S.parcel + 1).map(r => r.position).reduce((a, b) => Math.abs(b.z - from.z) < Math.abs(a.z - from.z) ? b : a); // el remolque que tengas más cerca
 T.a = PH.actor(PH.cuboid(.95, .7, 1.54), 0, .75, 0); T.b = PH.actor(PH.cuboid(1.05, .6, 1.09), 0, .75, 0);
 const hitch = (p, y) => [p.x - Math.sin(y) * 1.25, p.z - Math.cos(y) * 1.25];
 const center = (p, y, k) => [p.x + Math.sin(y) * k, p.z + Math.cos(y) * k];
@@ -409,11 +421,7 @@ function syncEggs() {
   E.bag.visible = !S.eggs.talega; E.purse.visible = saw.bows >= 3 && !S.eggs.espanta; E.mark.visible = !S.eggs.lata; E.tin.visible = saw.digs >= 5 && !S.eggs.lata;
   if (S.eggs.talega) for (const q of E.stones) q.away = true; if (S.eggs.llave || S.eggs.arca) saw.pot = 1; E.key.visible = !!saw.pot && !S.eggs.llave && !S.eggs.arca; E.loot.visible = !!S.eggs.arca;
 }
-function newSeason() {
-  Object.assign(saw, { bows:0, digs:0, rise:0, pot:0, hits:0, drop:null }); S.goldTrees = null; E.gold.visible = false; for (const q of E.stones) { q.away = false; q.k = 0; q.set = q.off = false; q.col.enable(true); q.m.rotation.set(0, 0, 0); q.m.position.set(...q.from); q.col.body.setTranslation({ x:q.from[0], y:.28, z:q.from[2] }); } syncEggs();
-  for (const b of bots) { b.target = null; b.a.teleport(2.6 - bots.indexOf(b) * 1.1, .46, 4.4); b.g.position.set(2.6 - bots.indexOf(b) * 1.1, 0, 4.4); } T.g.position.set(12.4, 0, 8); T.yaw = T.tyaw = Math.PI; placeTractor();
-}
-function found(key, euros, text) { S.eggs[key] = 1; const v = euros * S.season; S.money += v; toast(`${text} +${v.toLocaleString('es-ES')} €`, 4); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .2), i * 110)); syncEggs(); save(); }
+function found(key, euros, text) { S.eggs[key] = 1; const v = euros; S.money += v; toast(`${text} +${v.toLocaleString('es-ES')} €`, 4); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .2), i * 110)); syncEggs(); save(); }
 // tres golpes de vara al olivo secreto y cae la aceituna de oro
 function hitTree(from, dir, reach, aimed) {
   const t = goldTree(); if (!t || E.gold.visible || performance.now() - saw.hitAt < 300) return;
@@ -457,54 +465,78 @@ function pointLast() { pending = total(S.parcel) - S.taken[S.parcel] <= LAST ? W
 const total = p => W.trees.filter(t => t.parcel === p).length * (PER_GROUND + PER_BRANCH);
 function openGates() {
   W.gates.forEach((g, i) => { g.open = i < S.parcel; g.col.enable(!g.open); });
-  W.moveDump(S.parcel < 3 ? 3 : PARCELS[S.parcel].z0 + 1.9); pile.position.z = W.dump.z; // el remolque avanza contigo
+  W.moveDump(S.parcel); // robots y cajita van al remolque de la finca en la que estás
 }
 function progress() {
-  const p = S.parcel, need = Math.floor(total(p) * UNLOCK_AT);
-  if (S.taken[p] < need) return;
-  if (S.tanda + 1 < PARCELS[p].tandas) { // el olivar vuelve a cargar: otra cosecha en la misma parcela
-    S.tanda++; S.taken[p] = 0; spawnOlives(); toast(`¡Cosecha ${S.tanda + 1} de ${PARCELS[p].tandas} en ${PARCELS[p].name}!`, 3); beep(660, .25); save(); return;
-  }
-  S.tanda = 0;
-  if (p < PARCELS.length - 1) {
-    S.parcel++; openGates(); toast(`¡Abierta la parcela ${PARCELS[S.parcel].name}! Paga x${PARCELS[S.parcel].value}`, 3.5);
-  } else {
-    const secretos = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0); // antes de borrarlos
-    S.season++; S.parcel = 0; S.eggs = {}; newSeason(); S.taken = PARCELS.map(() => 0); spawnOlives(); openGates(); if (P.driving) dismount(); P.teleport(0, 11);
-    toast(`Campaña ${S.season}: cosecha nueva, paga x${S.season}`, 4);
-    if (S.season > SEASONS && !S.done) ending(secretos);
-  }
-  beep(523, .2); setTimeout(() => beep(784, .4), 180); save();
+  const p = S.parcel;
+  if (S.keyReady || S.hasKey || S.done || S.taken[p] < total(p)) return;
+  S.keyReady = 1; toast('¡Finca limpia! Tienes la llave en la cajita, junto al remolque', 5); [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, .25), i * 110)); save();
 }
-function ending(secretos) {
+function takeKey() {
+  S.keyReady = 0; beep(1400, .15);
+  if (S.parcel === PARCELS.length - 1) return ending();
+  S.hasKey = 1; toast(`La llave de ${PARCELS[S.parcel + 1].name}. Abre la cancela`, 3.5); save();
+}
+function openNext() {
+  S.hasKey = 0; S.parcel++; spawnOlives(); openGates(); lod(); toast(`¡Abierta ${PARCELS[S.parcel].name}! Paga x${PARCELS[S.parcel].value}`, 3.5); beep(523, .2); setTimeout(() => beep(784, .4), 180); save();
+}
+function ending() {
+  const secretos = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0);
   S.done = true; mouse = false; document.exitPointerLock(); const m = Math.round(S.time / 60);
-  $('finData').innerHTML = `<p>Tiempo <b>${Math.floor(m / 60)} h ${m % 60} min</b></p><p>Aceitunas <b>${S.total.toLocaleString('es-ES')}</b></p><p>Secretos de la última campaña <b>${secretos}/5</b></p>`;
-  $('fin').classList.remove('hidden');
+  $('finData').innerHTML = `<p>Tiempo <b>${Math.floor(m / 60)} h ${m % 60} min</b></p><p>Aceitunas <b>${S.total.toLocaleString('es-ES')}</b></p><p>Secretos <b>${secretos}/5</b></p>`;
+  $('fin').classList.remove('hidden'); save();
+}
+
+// ---------- destello al dejar un olivo limpio ----------
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,235,1)'); r.addColorStop(.25, 'rgba(255,228,120,.8)'); r.addColorStop(1, 'rgba(255,200,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+const glow = () => new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, toneMapped:false }));
+const flashes = [];
+function treeDone(t) {
+  const g = new THREE.Group(), big = glow(), n = 70, pos = new Float32Array(n * 3), vel = []; g.position.set(t.x, 2.6, t.z); big.scale.setScalar(.1); g.add(big);
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, r = .6 + Math.random() * 1.6; pos.set([Math.cos(a) * r, Math.random() * 1.6 - .8, Math.sin(a) * r], i * 3); vel.push(.5 + Math.random() * 1.4); }
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)); const dots = new THREE.Points(geo, new THREE.PointsMaterial({ map:glowTex, size:.32, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, toneMapped:false })); g.add(dots);
+  scene.add(g); flashes.push({ g, big, dots, vel, age:0 }); [1047, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, .18, 'sine', .07), i * 70));
+}
+const bigKey = new THREE.Group(), keyGlow = glow(); { const m = new THREE.MeshStandardMaterial({ color:0xffc52e, metalness:.8, roughness:.2, emissive:0x8a5200, emissiveIntensity:.8 }); const bow = new THREE.Mesh(new THREE.TorusGeometry(.09, .028, 10, 24), m), bar = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .26, 12), m); bow.position.y = .16; bar.position.y = -.05; bigKey.add(bow, bar); for (const y of [-.16, -.09]) { const d = new THREE.Mesh(new THREE.BoxGeometry(.09, .035, .03), m); d.position.set(.05, y, 0); bigKey.add(d); } }
+keyGlow.scale.setScalar(1.1); keyGlow.material.opacity = .55; bigKey.add(keyGlow); bigKey.visible = false; scene.add(bigKey);
+let lidOpen = 0;
+function runFx(dt) {
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const f = flashes[i]; f.age += dt; const k = f.age / 1.6;
+    f.big.scale.setScalar(1 + Math.min(1, k * 3) * 6); f.big.material.opacity = Math.max(0, 1 - k * 1.3); f.dots.material.opacity = Math.max(0, 1 - k);
+    const a = f.dots.geometry.attributes.position; for (let j = 0; j < f.vel.length; j++) a.setY(j, a.getY(j) + f.vel[j] * dt); a.needsUpdate = true;
+    if (k >= 1) { scene.remove(f.g); f.dots.geometry.dispose(); f.dots.material.dispose(); f.big.material.dispose(); flashes.splice(i, 1); }
+  }
+  lidOpen += ((S.keyReady || S.hasKey ? 1 : 0) - lidOpen) * Math.min(1, dt * 4); W.lid.rotation.x = -1.9 * lidOpen;
+  bigKey.visible = !!S.keyReady; if (bigKey.visible) { const t = performance.now() / 1000; bigKey.position.set(W.box.position.x, 1.35 + Math.sin(t * 2.5) * .07, W.box.position.z); bigKey.rotation.y = t * 2; }
 }
 function refreshStands() {
   for (const s of W.stands) { const has = S.owned.includes(s.id); s.model.visible = !has; s.tag.visible = !has; }
 }
-function applyUpgrades() { W.trees.forEach(t => t.net.visible = !!S.lvl.fardos); const on = !!S.lvl.tractor; T.g.visible = T.trailer.visible = on; T.a.enable(on); T.b.enable(on); if (on) placeTractor(); syncBots(); }
+function applyUpgrades() {
+  for (const u of UPGRADES) if (u.buys) { if (S.lvl[u.id] && !S.owned.includes(u.buys)) { S.owned.push(u.buys); refreshStands(); equip(u.buys); } else if (S.owned.includes(u.buys)) S.lvl[u.id] = 1; }
+  const on = !!S.lvl.tractor; T.g.visible = T.trailer.visible = on; T.a.enable(on); T.b.enable(on); if (on) placeTractor(); syncBots(); }
 
 // ---------- HUD ----------
 // el marcador sigue el tiempo, no las aceitunas: las primeras cosechas cuestan mucho más que las últimas
-const MAPA = [[0,0],[.001,.02],[.005,.05],[.013,.1],[.026,.15],[.04,.2],[.076,.3],[.112,.4],[.15,.5],[.213,.6],[.374,.7],[.448,.75],[.565,.8],[.782,.9],[.92,.95],[1,1]];
+const MAPA = [[0,0],[.006,.02],[.024,.05],[.059,.1],[.092,.15],[.134,.2],[.214,.3],[.295,.4],[.387,.5],[.496,.6],[.62,.7],[.689,.75],[.756,.8],[.883,.9],[.942,.95],[1,1]];
 function percent() {
-  const per = PARCELS.reduce((n, q) => n + q.tandas, 0), done = (S.season - 1) * per + PARCELS.slice(0, S.parcel).reduce((n, q) => n + q.tandas, 0) + S.tanda + S.taken[S.parcel] / total(S.parcel);
-  const h = Math.min(1, done / (per * SEASONS)), i = Math.max(1, MAPA.findIndex(m => m[0] >= h)), [a, x] = MAPA[i - 1], [b, y] = MAPA[i];
+  let all = 0, done = 0; PARCELS.forEach((_, p) => { all += total(p); done += p < S.parcel ? total(p) : p === S.parcel ? S.taken[p] : 0; });
+  
+  const h = Math.min(1, done / all), i = Math.max(1, MAPA.findIndex(m => m[0] >= h)), [a, x] = MAPA[i - 1], [b, y] = MAPA[i];
   return Math.floor(100 * (x + (y - x) * (h - a) / (b - a)));
 }
 function hud() {
   $('mVal').textContent = Math.floor(S.money).toLocaleString('es-ES');
   const cap = P.driving ? trailerCap(S.lvl.trCap) : bagCap(), n = P.driving ? T.load : S.bag;
   $('bagVal').textContent = `${n}/${cap}`; $('bag').classList.toggle('full', n >= cap);
-  const p = S.parcel, need = Math.floor(total(p) * UNLOCK_AT);
-  $('gTitle').textContent = `${PARCELS[p].name} · cosecha ${S.tanda + 1}/${PARCELS[p].tandas}`;
+  const p = S.parcel, need = total(p);
+  $('gTitle').textContent = `${PARCELS[p].name} · finca ${p + 1}/${PARCELS.length}`;
   $('gText').textContent = `${Math.min(S.taken[p], need).toLocaleString('es-ES')} / ${need.toLocaleString('es-ES')}`;
   $('gBar').style.width = `${Math.min(100, S.taken[p] / need * 100)}%`;
-  $('gPay').textContent = `Pago x${PARCELS[p].value * S.season}`; $('gGoal').textContent = S.season > SEASONS ? 'Libre' : `Campaña ${S.season}/${SEASONS} · Juego ${percent()} %`;
+  $('gPay').textContent = `Pago x${PARCELS[p].value}`; $('gGoal').textContent = `Juego ${percent()} %`;
   const got = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0);
-  const pk = `<span>Secretos ${got}/5</span>` + (S.eggs.llave && !S.eggs.arca ? '<span>Llave antigua</span>' : '') + (S.gold ? '<span><i></i>Aceituna de oro</span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
+  const pk = `<span>Secretos ${got}/5</span>` + (S.hasKey ? '<span>Llave de la finca</span>' : '') + (S.eggs.llave && !S.eggs.arca ? '<span>Llave antigua</span>' : '') + (S.gold ? '<span><i></i>Aceituna de oro</span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
   const live = performance.now() / 1000 - streak.t < 1.6 && streak.n >= 3; $('streak').textContent = `Racha ×${streak.n}`; $('streak').classList.toggle('hidden', !live);
   const html = P.driving ? '' : slots().map(id => `<div class="${id === S.tool ? 'on' : ''}">${icon(id)}</div>`).join('');
   if ($('tools').dataset.h !== html) { $('tools').innerHTML = html; $('tools').dataset.h = html; };
@@ -526,10 +558,10 @@ function renderPanel() {
   const tabs = [...new Set(UPGRADES.map(u => u.tab))];
   $('tabs').innerHTML = tabs.map(t => `<button class="${t === tab ? 'on' : ''} ${UPGRADES.some(u => u.tab === t && can(u)) ? 'dot' : ''}" data-tab="${t}">${t}</button>`).join('');
   const list = UPGRADES.filter(u => u.tab === tab); if (!list.some(u => u.id === sel)) sel = list[0].id;
-  $('grid').innerHTML = `<div class="row"><div class="it head">${icon(HEAD[tab])}</div>${list.map(u => `<div class="it ${u.id === sel ? 'on' : ''} ${can(u) ? 'can' : ''} ${locked(u) ? 'no' : ''}" data-up="${u.id}">${icon(u.tool && u.id !== 'fardos' ? u.tool : u.id)}<small>${S.lvl[u.id]}/${u.max}</small></div>`).join('')}</div>`;
+  $('grid').innerHTML = `<div class="row"><div class="it head">${icon(HEAD[tab])}</div>${list.map(u => `<div class="it ${u.id === sel ? 'on' : ''} ${can(u) ? 'can' : ''} ${locked(u) ? 'no' : ''}" data-up="${u.id}">${icon(u.buys || (u.tool && u.id !== 'fardos' ? u.tool : u.id))}<small>${S.lvl[u.id]}/${u.max}</small></div>`).join('')}</div>`;
   $('pVal').textContent = Math.floor(S.money).toLocaleString('es-ES');
   const u = list.find(u => u.id === sel), l = S.lvl[u.id], max = l >= u.max, need = locked(u);
-  $('detail').innerHTML = `<div class="big">${icon(u.tool && u.id !== 'fardos' ? u.tool : u.id)}</div><h3>${u.name}</h3><p>${u.desc}</p><p><b>${u.show(l)}</b>${max ? '' : ` → <b>${u.show(l + 1)}</b>`}</p><button data-buy="${u.id}" ${can(u) ? '' : 'disabled'}>${max ? 'Al máximo' : need ? `Antes: ${need}` : `<i class="coin"></i>${u.cost(l).toLocaleString('es-ES')}`}</button>`;
+  $('detail').innerHTML = `<div class="big">${icon(u.buys || (u.tool && u.id !== 'fardos' ? u.tool : u.id))}</div><h3>${u.name}</h3><p>${u.desc}</p><p><b>${u.show(l)}</b>${max ? '' : ` → <b>${u.show(l + 1)}</b>`}</p><button data-buy="${u.id}" ${can(u) ? '' : 'disabled'}>${max ? 'Al máximo' : need ? `Antes: ${need}` : `<i class="coin"></i>${u.cost(l).toLocaleString('es-ES')}`}</button>`;
 }
 $('panel').addEventListener('click', e => {
   const el = e.target.closest('[data-tab],[data-up],[data-buy]');
@@ -580,7 +612,8 @@ addEventListener('beforeunload', () => { if (S) save(); });
 
 // ---------- bucle ----------
 if (!slots().includes(S.tool)) S.tool = slots()[0];
-applyUpgrades(); refreshStands(); openGates(); syncEggs(); equip(S.tool);
+openGates(); applyUpgrades(); refreshStands(); syncEggs(); equip(S.tool); // primero la finca, para que los robots salgan junto a su remolque
+if (S.parcel) { T.g.position.set(-9, 0, W.dump.z); T.yaw = T.tyaw = -Math.PI / 2; placeTractor(); }
 let last = performance.now(), slow = 0, tick = 0;
 // calidad automática: si el equipo no llega, baja resolución, hierba, sombras y aceitunas lejanas; si le sobra, sube
 const LEVELS = [[.5, 2000, 12, 26], [.6, 3500, 6, 36], [.7, 5000, 4, 60], [.85, 7000, 3, 60], [1, 9000, 3, 60], [1.25, 12000, 2, 60], [1.5, 13000, 2, 60]];
@@ -592,11 +625,11 @@ function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y m�
   if (fps < 48 && Q.level > 0) { const l = Math.max(0, Q.level - (fps < 20 ? 3 : fps < 32 ? 2 : 1)); Q.top = Math.max(l, Q.level - 1); setQuality(l); Q.wait = .5; } else if (fps > 58 && Q.level < Q.top) { setQuality(Q.level + 1); Q.wait = 1; }
 }
 setQuality(4);
-function lod() { for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < Q.far; t.group.visible = d < Q.far + 45; } }
+function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.group.visible = d < Q.far + 45; t.leafs.geometry = t.lodGeo[d > 34 ? 1 : 0]; t.net.visible = !!S.lvl.fardos && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < Q.far; } } }
 lod();
 function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
   if ($('start').classList.contains('hidden')) S.time += dt;
-  let moving = 0; runEggs(dt); if (!P.driving) crouch(!!keys.KeyC);
+  let moving = 0; runEggs(dt); runFx(dt); if (!P.driving) crouch(!!keys.KeyC);
   if (P.driving) drive(dt);
   else {
     const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), len = Math.hypot(f, s) || 1, v = 3.6 * (1 + .1 * S.lvl.walk) * SLOW[zoneAt(P.pos.z)] * (P.crouch ? .5 : keys.ShiftLeft ? 1.6 : 1) / len;
@@ -617,10 +650,9 @@ function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segun
   hand.traverse(o => { if (o.name === 'dedo' && using) o.rotation.z = Math.sign(o.rotation.z) * (.38 + Math.sin(performance.now() / 28) * .22); if (o.name === 'rueda' && P.swing) o.rotation.x -= dt * 14; });
   rato.update(dt); hand.visible = !P.driving && !rato.mode;
   runBots(dt); PH.step(dt); runOlives(dt); outline(); runFlyers(dt); W.update(dt, P.pos);
-  pile.count = Math.round(520 * Math.min(1, S.sold / 2600));
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
-  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
+  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : S.keyReady ? 'La llave está en la cajita, al lado del remolque' : S.hasKey ? 'Con la llave, abre la cancela del final de la finca' : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
   if (!paint) return;
   if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
   renderer.clear(); renderer.render(scene, camera); if (!P.driving && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
@@ -633,9 +665,9 @@ function loop(now) {
 setInterval(() => S && save(), 5000);
 // prepara todos los materiales antes de jugar: si no, la primera vez que aparece cada cosa hay un tirón
 { const off = []; for (const root of [scene, view]) root.traverse(o => { if (!o.visible) { off.push(o); o.visible = true; } }); renderer.compile(scene, camera); renderer.compile(view, viewCam);
-  for (const m of [oliveMat, oliveFar]) { for (const t of W.trees) t.mesh.material = m; renderer.compile(scene, camera); } for (const o of off) o.visible = false; lod(); }
+  for (const m of [oliveMat, oliveFar]) { for (const t of W.trees) if (t.mesh) t.mesh.material = m; renderer.compile(scene, camera); } for (const o of off) o.visible = false; lod(); }
 requestAnimationFrame(loop);
 
 // para probar desde la consola
 $('play').disabled = false; $('play').textContent = 'Jugar';
-window.__game = { rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
+window.__game = { fillHeaps, heaps, flashes, takeKey, openNext, progress, spawnOlives, rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };

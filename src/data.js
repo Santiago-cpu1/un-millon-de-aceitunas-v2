@@ -1,6 +1,6 @@
 // Todo el equilibrio del juego está aquí: precios, ritmos y niveles.
 // Primero a mano y despacio; cada herramienta nueva empieza rindiendo poco más que la anterior ya mejorada.
-export const SEASONS = 4, FARDO_MAX = 30;
+export const FARDO_MAX = 30;
 
 // count: aceitunas por gesto · levels: lo mismo en sus niveles 2 y 3
 export const TOOLS = [
@@ -23,7 +23,11 @@ export const TOOLS = [
 const list = a => ({ max:a.length, cost:l => a[l] });
 const toolUp = (id, prices) => { const t = TOOLS.find(t => t.id === id); return { tab:'Herramientas', id:'l_' + id, name:t.name, icon:t.icon, tool:id, desc:`Más aceitunas por pasada con ${t.name.toLowerCase()}.`, ...list(prices), show:l => `Nivel ${l + 1}: ${[t.count, ...t.levels][l]} por pasada` }; };
 
+// las herramientas también se compran desde el panel: el almacén queda lejos en las últimas fincas
+const toolBuy = id => { const t = TOOLS.find(t => t.id === id); return { tab:'Herramientas', id:'get_' + id, name:t.name, icon:t.icon, buys:id, desc:t.desc, max:1, cost:() => t.price, show:l => l ? 'Comprada' : 'Sin comprar' }; };
+
 export const UPGRADES = [
+  ...['rastrillo', 'vara', 'rulo', 'vareador', 'aspiradora', 'vibrador'].map(toolBuy),
   { tab:'Jugador', id:'qty', name:'Puñados', icon:'🤲', ...list([30, 150, 600]), desc:'A mano coges más de una.', show:l=>`${1 + l} a la vez` },
   { tab:'Jugador', id:'cap', name:'Espuerta', icon:'🧺', ...list([20, 50, 120, 300, 800, 3000, 10000, 30000, 80000]), desc:'Más aceitunas encima.', show:l=>`${capacity(l)} aceitunas` },
   { tab:'Jugador', id:'speed', name:'Manos rápidas', icon:'⏱️', ...list([60, 200, 700, 2500, 8000, 20000, 50000]), desc:'Coges y vareas más deprisa.', show:l=>`+${l*12}% de ritmo` },
@@ -49,11 +53,11 @@ export const capacity = l => [10,18,30,50,80,130,200,320,500,800][l];
 export const robotCap = l => 30 + l*30;
 export const trailerCap = l => [150,300,500,800,1200,1800][l];
 
-export const PARCELS = [
-  { name:'La Era',        z0:-2,   z1:-28,  rows:2, cols:4, value:1, tandas:4 },
-  { name:'El Cerrillo',   z0:-28,  z1:-56,  rows:3, cols:4, value:2, tandas:3 },
-  { name:'Los Llanos',    z0:-56,  z1:-88,  rows:4, cols:4, value:3, tandas:3 },
-  { name:'La Solana',     z0:-88,  z1:-126, rows:5, cols:4, value:5, tandas:3 },
-  { name:'La Sierra',     z0:-126, z1:-170, rows:6, cols:4, value:8, tandas:2 },
-];
+// 20 fincas seguidas, cada una se limpia una sola vez y es más grande y mejor pagada que la anterior
+const NAMES = ['La Era','El Cerrillo','Los Llanos','La Solana','La Sierra','El Pozo','La Higuera','Las Lomas','El Barranco','La Noria','El Chaparral','La Umbría','Los Cantos','La Fuente','El Collado','La Dehesa','Los Majanos','El Mirador','La Cumbre','La Abuela'];
+const ROWS = [1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,14,14,14,15,15];
+const VALUE = [1,2,2,3,3,4,4,5,6,7,8,9,10,11,12,13,14,15,16,18];
+let top = -2;
+export const PARCELS = NAMES.map((name, i) => { const rows = ROWS[i], cols = i < 4 ? 4 : 5, head = i ? 7 : 0, z0 = top, z1 = top -= Math.max(26, Math.round(rows * 6.8 + 6)) + head; // head: franja de entrada para el remolque
+  return { name, z0, z1, head, rows, cols, value:VALUE[i], dumpZ:i ? z0 - 3.4 : 3 }; });
 export const UNLOCK_AT = 1;
