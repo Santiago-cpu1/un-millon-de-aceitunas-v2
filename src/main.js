@@ -437,16 +437,16 @@ function runEggs(dt) {
   const gt = goldTree(), tw = (performance.now() / 1000) % 3.4; E.glint.visible = !!gt && !E.gold.visible && tw < .7; if (E.glint.visible) { const a = Math.atan2(P.pos.z - gt.z, P.pos.x - gt.x) + .35; E.glint.position.set(gt.x + Math.cos(a) * 2.2, 2.75, gt.z + Math.sin(a) * 2.2); E.glint.scale.setScalar(.5 * Math.sin(tw / .7 * Math.PI)); E.glint.material.rotation = tw * 1.5; }
 }
 // cuando quedan pocas, un haz de luz señala dónde están
-// las últimas 20 llevan un borde dorado que se ve aunque estén entre las hojas
+// las últimas 50 llevan un borde dorado que se ve aunque estén entre las hojas
 const rimTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (const [w, col] of [[22, '#6b4300'], [14, '#ffc21f'], [4, '#fff1a8']]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.arc(64, 64, 49, 0, 6.29); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const rimMat = new THREE.SpriteMaterial({ map:rimTex, depthTest:false, depthWrite:false, toneMapped:false, fog:false });
-const rims = Array.from({ length:20 }, () => { const m = new THREE.Sprite(rimMat); m.visible = false; m.renderOrder = 10; scene.add(m); return m; });
+const rims = Array.from({ length:50 }, () => { const m = new THREE.Sprite(rimMat); m.visible = false; m.renderOrder = 10; scene.add(m); return m; });
 let last20 = [];
 function outline() {
   rims.forEach((m, i) => { const o = last20[i]; m.visible = !!o && o.state !== GONE; if (!m.visible) return; m.position.set(o.x, o.y, o.z);
     m.scale.setScalar(Math.max(.19 * o.size, m.position.distanceTo(camera.position) * .024)); }); // de lejos el aro crece para que se siga viendo
 }
-function pointLast() { last20 = total(S.parcel) - S.taken[S.parcel] <= 20 ? W.trees.filter(t => t.parcel === S.parcel).flatMap(t => t.olives.filter(o => o.state !== GONE)).slice(0, 20) : []; }
+function pointLast() { last20 = total(S.parcel) - S.taken[S.parcel] <= 50 ? W.trees.filter(t => t.parcel === S.parcel).flatMap(t => t.olives.filter(o => o.state !== GONE)).slice(0, 50) : []; }
 
 // ---------- progreso ----------
 const total = p => W.trees.filter(t => t.parcel === p).length * (PER_GROUND + PER_BRANCH);
