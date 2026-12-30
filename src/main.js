@@ -1,0 +1,570 @@
+import * as THREE from 'three';
+import { TOOLS, UPGRADES, PARCELS, UNLOCK_AT, capacity, robotCap, trailerCap } from './data.js';
+import { buildWorld, rand } from './world.js';
+import { toolModel, robotModel, tractorModel, trailerModel, paint } from './models.js';
+import { createPhysics } from './physics.js';
+import { icon, ICONS } from './icons.js';
+import { createCoop } from './coop.js';
+import { CROW, CROSS, POT, CHEST } from './eggs.js';
+
+const $ = id => document.getElementById(id);
+const SAVE = 'aceitunas-v1';
+
+// ---------- estado ----------
+const fresh = () => ({ money:0, lvl:Object.fromEntries(UPGRADES.map(u => [u.id, 0])), owned:['manos'], tool:'manos',
+  bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), season:1, eggs:{}, sold:0, gold:0, goldTrees:null });
+let S = fresh();
+try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s) S = { ...S, ...s, lvl:{ ...S.lvl, ...s.lvl } }; } catch {}
+if (S.riding) { S.money += Math.round(S.riding * (1 + .2 * S.lvl.value)); S.riding = 0; } // lo que llevaban tractor y robots al cerrar, ya cobrado
+const save = () => { S.riding = riding(); localStorage.setItem(SAVE, JSON.stringify(S)); };
+
+// ---------- escena ----------
+const renderer = new THREE.WebGLRenderer({ canvas:$('c'), antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, .08, 420);
+camera.rotation.order = 'YXZ';
+const W = buildWorld(scene, renderer);
+// lo que llevas en la mano se dibuja aparte para que nunca se meta en troncos ni paredes
+const view = new THREE.Scene(), viewCam = new THREE.PerspectiveCamera(55, 1, .02, 10);
+view.environment = scene.environment; view.environmentIntensity = .9;
+{ const l = new THREE.DirectionalLight(0xffeccb, 2.6); l.position.set(1.5, 3, 2); view.add(l, new THREE.HemisphereLight(0xcfe9ff, 0x86793a, .8)); }
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = viewCam.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); viewCam.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+const PH = await createPhysics(W);
+
+// ---------- aceitunas: una malla por olivo, con versión sencilla de lejos ----------
+const PER_GROUND = 230, PER_BRANCH = 190, PER = PER_GROUND + PER_BRANCH;
+const NEAR = new THREE.SphereGeometry(.05, 10, 7).scale(1, 1.32, 1), FAR = new THREE.IcosahedronGeometry(.055, 0).scale(1, 1.3, 1);
+const oliveMat = new THREE.MeshStandardMaterial({ roughness:.24 });
+const oliveFar = new THREE.MeshLambertMaterial();
+const olives = [], dummy = new THREE.Object3D(), color = new THREE.Color();
+const GROUND = 0, BRANCH = 1, FALLING = 2, GONE = 3;
+const falling = new Set(), queue = [];
+for (const t of W.trees) {
+  t.mesh = new THREE.InstancedMesh(FAR, oliveFar, PER); t.mesh.receiveShadow = true;
+  t.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.x, 1.5, t.z), 7); scene.add(t.mesh);
+}
+function draw(o) {
+  dummy.position.set(o.x, o.y, o.z); dummy.quaternion.copy(o.q); dummy.scale.setScalar(o.state === GONE ? 0 : o.size); dummy.updateMatrix();
+  o.tree.mesh.setMatrixAt(o.k, dummy.matrix); o.tree.mesh.instanceMatrix.needsUpdate = true;
+}
+function spawnOlives() {
+  for (const o of falling) PH.remove(o.body);
+  olives.length = queue.length = 0; falling.clear();
+  const e = new THREE.Euler();
+  for (const t of W.trees) {
+    t.olives = []; t.reach = 3.2; const grid = new Set();
+    for (let k = 0; k < PER; k++) {
+      const o = { k, tree:t, parcel:t.parcel, size:rand(.85, 1.18), q:new THREE.Quaternion() };
+      if (k < PER_GROUND) {
+        let tries = 0, key; // sin montarse unas en otras
+        do { const a = rand(0, 6.283), r = .75 + Math.sqrt(rand(0, 1)) * 2.35; o.x = t.x + Math.cos(a) * r; o.z = t.z + Math.sin(a) * r; key = `${Math.round(o.x / .13)},${Math.round(o.z / .13)}`; } while (grid.has(key) && tries++ < 12);
+        grid.add(key); o.y = .05; o.state = GROUND; o.q.setFromEuler(e.set(1.57 + rand(-.25, .25), rand(0, 6.28), rand(0, 6.28)));
+      } else {
+        const p = t.tips[Math.floor(rand(0, t.tips.length))]; o.x = p[0] + rand(-.16, .16); o.y = p[1] - rand(-.06, .18); o.z = p[2] + rand(-.16, .16); o.state = BRANCH; o.q.setFromEuler(e.set(rand(-.3, .3), 0, rand(-.3, .3)));
+      }
+      olives.push(o); t.olives.push(o);
+      const cs = o.state ? [0x86a01f, 0x9cb52c, 0x5b2743, 0x24131f, 0x7c8f24] : [0x24131f, 0x43203a, 0x1b1018, 0x5b2743, 0x7c8f24];
+      t.mesh.setColorAt(k, color.setHex(cs[Math.floor(rand(0, 5))])); draw(o);
+    }
+    t.mesh.instanceColor.needsUpdate = true;
+  }
+  PARCELS.forEach((_, p) => { let n = S.taken[p]; for (const o of olives) { if (!n) break; if (o.parcel === p) { o.state = GONE; draw(o); n--; } } });
+}
+spawnOlives();
+
+const worth = o => PARCELS[o.parcel].value * S.season;
+function take(o) { if (o.body) { PH.remove(o.body); o.body = null; } o.state = GONE; falling.delete(o); draw(o); S.taken[o.parcel]++; return worth(o); }
+const MAX_LIVE = 240;
+function wake(o, vx, vy, vz) { o.state = FALLING; o.age = 0; o.body = PH.olive(o, vx, vy, vz); falling.add(o); }
+function knock(o) { if (o.queued) return; o.queued = true; queue.push(o); }
+// si acaba encima de un muro, dentro del remolque o fuera de la finca, vuelve al pie de su olivo: siempre se puede llegar al 100%
+function rescue(o) {
+  const limit = PARCELS[S.parcel].z1 + .45;
+  if (o.y < .3 && Math.abs(o.x) < 17.7 && o.z < 19.6 && o.z > (o.parcel > S.parcel ? -87.6 : limit)) return;
+  const a = rand(0, 6.283); o.x = o.tree.x + Math.cos(a) * 1.8; o.z = o.tree.z + Math.sin(a) * 1.8; o.y = .05;
+}
+function runOlives(dt) {
+  let n = Math.min(queue.length, MAX_LIVE - falling.size, Math.ceil(260 * dt));
+  while (n-- > 0) { const o = queue.shift(); o.queued = false; if (o.state === BRANCH) wake(o, rand(-.9, .9), rand(-.4, .9), rand(-.9, .9)); }
+  for (const o of falling) {
+    const p = o.body.translation(), r = o.body.rotation(), v = o.body.linvel(); o.x = p.x; o.y = p.y; o.z = p.z; o.q.set(r.x, r.y, r.z, r.w); o.age += dt;
+    if (o.age > .5 && (Math.hypot(v.x, v.y, v.z) < .12 || o.age > 6)) { PH.remove(o.body); o.body = null; falling.delete(o); o.state = GROUND; rescue(o); const far = Math.hypot(o.x - o.tree.x, o.z - o.tree.z) + .1; if (far > o.tree.reach) { o.tree.reach = far; o.tree.mesh.boundingSphere.radius = Math.max(7, far + 1); } }
+    draw(o);
+  }
+}
+// apartar con los pies, las ruedas o las orugas lo que hay en el suelo
+function kick(x, z, r, vx, vz, max = 5) {
+  if (falling.size > MAX_LIVE - 40 || Math.hypot(vx, vz) < .4) return;
+  for (const o of groundNear(x, z, r, max)) if (o.y < .3) { const a = o.x - x, b = o.z - z, d = Math.hypot(a, b) || 1; wake(o, vx * .45 + a / d * .7, rand(.3, .8), vz * .45 + b / d * .7); }
+}
+const nearTrees = (x, z, r) => W.trees.filter(t => Math.hypot(t.x - x, t.z - z) < r);
+function groundNear(x, z, radius, max) {
+  const out = [];
+  for (const t of W.trees) if (Math.hypot(t.x - x, t.z - z) < radius + t.reach) for (const o of t.olives)
+    if (o.state === GROUND && Math.hypot(o.x - x, o.z - z) < radius) out.push(o);
+  return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, max);
+}
+function branchOnRay(origin, dir, reach, radius, max) {
+  const out = [], v = new THREE.Vector3();
+  for (const t of nearTrees(origin.x, origin.z, reach + 3)) for (const o of t.olives) {
+    if (o.state !== BRANCH) continue;
+    v.set(o.x - origin.x, o.y - origin.y, o.z - origin.z);
+    const along = v.dot(dir);
+    if (along < 0 || along > reach) continue;
+    const off = v.lengthSq() - along * along;
+    if (off < radius * radius) out.push([along + Math.sqrt(off) * 3, o]);
+  }
+  return out.sort((a, b) => a[0] - b[0]).slice(0, max).map(a => a[1]);
+}
+
+// ---------- sonido y avisos ----------
+let audio;
+function beep(freq, dur = .07, type = 'triangle', vol = .08) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + dur);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+}
+let toastT = 0;
+function toast(text, time = 1.6) { $('toast').textContent = text; $('toast').style.opacity = 1; toastT = time; }
+
+// ---------- jugador ----------
+const EYE = .78, STAND = .52, LOW = .14, P = { h:.52, eye:.78, crouch:false, pos:new THREE.Vector3(0, 1.65, 11), yaw:0, pitch:-.08, vy:0, cool:0, swing:0, driving:false, bob:0 };
+P.a = PH.actor(PH.capsule(.52, .32), 0, .86, 11);
+P.teleport = (x, z) => { P.h = STAND; P.eye = EYE; P.crouch = false; P.vy = 0; P.a.col.setHalfHeight(STAND); P.a.teleport(x, .86, z); P.pos.set(x, .86 + EYE, z); };
+function crouch(on) { // cambia también el cuerpo físico, así cabe por huecos bajos; no te levantas si hay techo
+  if (on === P.crouch) return; const t = P.a.p, foot = t.y - P.h - .32; if (!on && !PH.fits(t.x, foot + .95, t.z, 0, .24, .72, .24, [P.a.col.handle])) return;
+  P.crouch = on; P.h = on ? LOW : STAND; P.a.col.setHalfHeight(P.h); P.a.teleport(t.x, foot + P.h + .32, t.z); P.eye += on ? STAND - LOW : LOW - STAND; if (on) bowed();
+}
+const keys = {};
+let mouse = false;
+const playing = () => document.pointerLockElement === $('c');
+const stat = () => {
+  const t = TOOLS.find(t => t.id === S.tool), L = S.lvl;
+  return { ...t, count:Math.ceil(t.count * (1 + .25 * L.qty)), interval:t.interval / (1 + .12 * L.speed) };
+};
+const bagCap = () => capacity(S.lvl.cap);
+
+let hand = new THREE.Group(); view.add(hand);
+function equip(id) {
+  if (!S.owned.includes(id)) return;
+  S.tool = id; view.remove(hand);
+  hand = id === 'manos' ? new THREE.Group() : toolModel(id); view.add(hand); if (id === 'rastrillo') for (const c of [...hand.children]) { const f = hand.userData.f ??= hand.add(new THREE.Group()).children.at(-1); f.rotation.y = Math.PI; f.add(c); } // a mano no se ve nada, como en el original
+  const rest = { rastrillo:[.3, -.42, -.42, -1.42, .1], vara:[.3, -.5, -.35, -.98, .16], vareador:[.32, -.55, -.35, -1.0, .14], rulo:[.28, -.4, -.5, -1.42, .08], aspiradora:[.3, -.3, -.28, -1.38, .1], vibrador:[.36, -.52, -.75, -1.2, .1] }[id] || [0, 0, 0, 0, 0];
+  hand.userData.rest = rest; hud();
+}
+// aceitunas recogidas que vuelan hacia ti, y las que echas al remolque
+const flyers = [], flyMesh = new THREE.InstancedMesh(NEAR, new THREE.MeshStandardMaterial({ color:0x3a1c30, roughness:.24 }), 120), coinMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.1, .1, .025, 22), paint(0xf5b82e, .22, .8), 40);
+for (const m of [flyMesh, coinMesh]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
+const fly = (from, to, time, arc, coin = false, wait = 0) => { if (flyers.length < 150) flyers.push({ from, to, time, arc, coin, t:-wait, s:Math.random() * 6 }); };
+function runFlyers(dt) {
+  let a = 0, b = 0; const v = new THREE.Vector3();
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i]; f.t += dt; const k = f.t / f.time; if (k >= 1) { flyers.splice(i, 1); continue; } if (k < 0) continue;
+    v.copy(f.from).lerp(f.to === 'me' ? new THREE.Vector3(P.pos.x, P.pos.y - .75, P.pos.z) : f.to, k); v.y += Math.sin(k * Math.PI) * f.arc;
+    dummy.position.copy(v); dummy.rotation.set(f.coin ? 1.57 : f.s + k * 6, f.s, f.coin ? f.s + k * 9 : 0); dummy.scale.setScalar(f.to === 'me' ? 1 - k * .5 : f.coin ? 1 - k ** 6 : 1); dummy.updateMatrix();
+    if (f.coin) { if (b < 40) coinMesh.setMatrixAt(b++, dummy.matrix); } else if (a < 120) flyMesh.setMatrixAt(a++, dummy.matrix);
+  }
+  flyMesh.count = a; coinMesh.count = b; flyMesh.instanceMatrix.needsUpdate = coinMesh.instanceMatrix.needsUpdate = true;
+}
+function pour(from, n) { // al remolque, por arriba, y salen monedas
+  S.sold = (S.sold + n) % 3000;
+  const W0 = W.dump; for (let i = 0; i < Math.min(n, 45); i++) fly(from.clone().add(new THREE.Vector3(rand(-.15, .15), rand(-.1, .1), rand(-.15, .15))), new THREE.Vector3(W0.x + rand(-1.2, 1.2), .95, W0.z + rand(-.6, .6)), .75, 1.5, false, i * .014);
+  for (let i = 0; i < Math.min(12, 2 + n / 8); i++) { const a = rand(0, 6.28); fly(new THREE.Vector3(W0.x, 1.2, W0.z), new THREE.Vector3(W0.x + Math.cos(a) * .8, 1.75, W0.z + Math.sin(a) * .6), .8, 1.1, true, .6 + i * .04); }
+}
+
+function collect(list) {
+  const n = Math.min(list.length, bagCap() - S.bag);
+  for (let i = 0; i < n; i++) { const o = list[i]; if (i < 24) fly(new THREE.Vector3(o.x, o.y, o.z), 'me', .24 + i * .006, .25); S.bagValue += take(o); S.bag++; }
+  if (n) beep(420 + Math.random() * 180);
+  return n;
+}
+const fullWarn = () => { toast('Espuerta llena: llévalas al remolque'); beep(150, .2, 'square'); };
+
+function useTool() {
+  const t = stat(), dir = camera.getWorldDirection(new THREE.Vector3()), from = camera.position;
+  P.cool = t.interval; P.swing = 1;
+  if (t.on === 'trunk') {
+    const tree = nearTrees(P.pos.x, P.pos.z, t.reach).find(tr => (tr.x - from.x) * dir.x + (tr.z - from.z) * dir.z > 0);
+    if (!tree) return;
+    hitTree(from, dir, t.reach, tree); tree.olives.filter(o => o.state === BRANCH).slice(0, t.count).forEach(knock);
+    beep(70, .5, 'sawtooth', .12); return;
+  }
+  // ramas
+  if (t.on === 'tree' || t.on === 'both') {
+    const hit = branchOnRay(from, dir, t.reach, t.radius, t.count);
+    if (t.on === 'tree') hitTree(from, dir, t.reach, hit[0]?.tree);
+    if (hit.length) {
+      if (t.on === 'tree') { hit.forEach(knock); beep(220 + Math.random() * 80, .06, 'square', .05); return; }
+      if (hit[0].y < 2.6) { if (!collect(hit)) fullWarn(); return; }
+    }
+  }
+  // suelo
+  if ((t.on === 'ground' || t.on === 'both') && dir.y < -.05) {
+    const k = from.y / -dir.y, x = from.x + dir.x * k, z = from.z + dir.z * k;
+    if (Math.hypot(x - from.x, z - from.z) > t.reach) return;
+    if (E.gold.visible && Math.hypot(x - E.gold.position.x, z - E.gold.position.z) < t.radius + .2) return takeGold();
+    if (t.id === 'rastrillo') dig(x, z);
+    const list = groundNear(x, z, t.radius, t.count);
+    if (list.length && !collect(list)) fullWarn();
+    if (t.id === 'rastrillo') kick(x, z, t.radius * 1.1, -dir.x * 3, -dir.z * 3, 8);
+  }
+}
+
+function sell(n, value) {
+  const gain = Math.round(value * (1 + .2 * S.lvl.value));
+  S.money += gain;
+  if (gain) { toast(`+${gain} €`); beep(880, .1); setTimeout(() => beep(1320, .15), 80); }
+  return gain;
+}
+
+// objeto al que se mira, para la tecla E
+function context() {
+  const dir = camera.getWorldDirection(new THREE.Vector3());
+  const facing = p => { const v = p.clone().sub(camera.position); const d = v.length(); return { d, dot:v.divideScalar(d).dot(dir) }; };
+  if (P.driving) {
+    if (T.load && Math.hypot(T.g.position.x - W.dump.x, T.g.position.z - W.dump.z) < 5.5)
+      return { text:`E: descargar el tractor (${T.load})`, run:() => { pour(T.trailer.position.clone().setY(1.3), T.load); sell(T.load, T.value); T.load = 0; T.value = 0; } };
+    return { text:'E: bajar del tractor', run:dismount };
+  }
+  const well = facing(W.dump.clone().setY(1));
+  if (well.d < 4.2 && well.dot > .55)
+    return S.bag ? { text:`E: echar ${S.bag} ${S.bag === 1 ? 'aceituna' : 'aceitunas'} al remolque`, run:() => { pour(P.pos.clone().setY(P.pos.y - .4), S.bag); sell(S.bag, S.bagValue); S.bag = 0; S.bagValue = 0; } }
+                 : { text:'El remolque. Echa aquí las aceitunas y te las pagan.' };
+  { const v = new THREE.Vector3(), near = (o, r, y = .2) => { const f = facing(v.set(o.x, y, o.z)); return f.d < r && f.dot > .86 || Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < Math.min(1.2, r * .5); };
+    if (near({ x:6, z:14.9 }, 3.4, 1.2)) return { text:'E: jugar en la Cooperativa', run:() => openCoop(() => coop.slot()) };
+    if (E.gold.visible && near(E.gold.position, 3.2)) return { text:'E: ¡una aceituna de oro!', run:takeGold };
+    const st = E.stones.find(q => !q.away); if (st && near({ x:st.from[0] * .5 - 8.1, z:st.from[2] }, 1.9)) return { text:'E: apartar la piedra', run:moveStone };
+    if (!st && E.bag.visible && near(E.bag.position, 1.9)) return { text:'E: coger la talega', run:() => found('talega', 150, 'La talega del abuelo.') };
+    if (!saw.pot && near(POT, 3.1)) return { text:'E: mirar debajo de la maceta', run:() => { saw.pot = 1; beep(260, .12, 'sawtooth', .06); syncEggs(); } };
+    if (E.key.visible && near(POT, 3.2, .05)) return { text:'E: coger la llave', run:() => { S.eggs.llave = 1; toast('Una llave antigua. ¿Qué abrirá?', 2.5); beep(1400, .15); syncEggs(); save(); } };
+    if (!S.eggs.arca && near(CHEST, 2.6, .4)) return S.eggs.llave ? { text:'E: abrir el arcón', run:() => found('arca', 250, 'El arcón de la abuela.') } : { text:'Un arcón cerrado con llave' };
+    if (E.purse.visible && near(E.purse.position, 2.8)) return { text:'E: coger la bolsa', run:() => found('espanta', 700, 'Propina del espantapájaros.') };
+    if (E.tin.visible && near(E.tin.position, 2.8)) return { text:'E: abrir la caja de galletas', run:() => found('lata', 3000, 'Hilos, agujas… ¡y billetes!') }; }
+  for (const s of W.stands) {
+    const f = facing(s.pos);
+    if (f.d < 4 && f.dot > .9) {
+      const t = TOOLS.find(t => t.id === s.id);
+      if (S.owned.includes(t.id)) return { text:`${t.name}: ya la tienes` };
+      return { text:`E: comprar ${t.name} (${t.price} €). ${t.desc}`, run:() => {
+        if (S.money < t.price) return toast('No te llega');
+        S.money -= t.price; S.owned.push(t.id); refreshStands(); equip(t.id); toast(`¡${t.name}!`); beep(660, .25);
+      } };
+    }
+  }
+  if (S.lvl.tractor && P.pos.distanceTo(T.g.position.clone().setY(1.65)) < 3.5) return { text:'E: subir al tractor', run:mount };
+  if (S.lvl.fardos) {
+    const tree = nearTrees(P.pos.x, P.pos.z, 3.6)[0];
+    if (tree) {
+      const list = tree.olives.filter(o => o.state === GROUND && Math.hypot(o.x - tree.x, o.z - tree.z) < 2.75);
+      if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${list.length})`, run:() => { if (!collect(list)) fullWarn(); } };
+    }
+  }
+  return null;
+}
+
+// ---------- robots ----------
+const bots = [];
+function makeBot(kind) {
+  const g = robotModel(kind), n = bots.length; g.position.set(2.6 - n * 1.1, 0, 4.4); scene.add(g);
+  bots.push({ g, kind, a:PH.actor(PH.cylinder(.42, .47), g.position.x, .46, g.position.z), load:0, value:0, target:null, t:0, stuck:0, side:1, yaw:0, arm:g.getObjectByName('brazo') });
+}
+function syncBots() {
+  for (const [kind, id] of [['suelo', 'rSuelo'], ['ramas', 'rRamas']])
+    while (bots.filter(b => b.kind === kind).length < S.lvl[id]) makeBot(kind);
+}
+function steer(b, x, z, dt, stop) {
+  const p = b.g.position, d = Math.hypot(x - p.x, z - p.z); if (d <= stop) { b.stuck = 0; return true; }
+  { // para cambiar de parcela pasa por la cancela más cercana, cada sentido por su carril, y no gira hasta haber salido
+    const dir = Math.sign(z - p.z) || 1, lane = -dir * 1.05; let gate = null;
+    for (let i = 0; i < PARCELS.length - 1; i++) { const gz = PARCELS[i].z1, past = (p.z - gz) * dir; if ((z - gz) * dir > 0 && (past < 0 || past < .9 && Math.abs(p.x) < 2.1) && (gate === null || Math.abs(p.z - gz) < Math.abs(p.z - gate))) gate = gz; }
+    if (gate !== null) { const lined = Math.abs(p.x - lane) < .4 || (p.z - gate) * dir > -.9 && Math.abs(p.x) < 2; x = lane; z = gate + dir * (lined ? 1.5 : -1.5); }
+  }
+  let ax = x - p.x, az = z - p.z; const len = Math.hypot(ax, az) || 1, step = Math.min(len, 2.4 * (1 + .2 * S.lvl.rVel) * dt); ax /= len; az /= len;
+  for (const c of W.trunks) { const dx = c.x - p.x, dz = c.z - p.z, q = Math.hypot(dx, dz); if (q < 1.7 && q < len && (dx * ax + dz * az) / q > .3) { const sd = Math.sign(ax * dz - az * dx) || 1; ax += dz / q * sd * 1.1; az -= dx / q * sd * 1.1; } } // rodea los troncos
+  if (b.stuck > .6) { const k = ax; ax = -az * b.side; az = k * b.side; if (b.stuck > 1.5) { b.stuck = 0; b.side *= -1; } else b.stuck += dt; }
+  const l = Math.hypot(ax, az) || 1, m = b.a.move(ax / l * step, 0, az / l * step); if (Math.hypot(m.mx, m.mz) < step * .3) b.stuck += dt; else if (b.stuck < .6) b.stuck = 0;
+  p.x = m.x; p.z = m.z; let dy = Math.atan2(ax, az) - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * Math.min(1, dt * 7); b.g.rotation.y = b.yaw; b.g.position.y = Math.abs(Math.sin(performance.now() / 90)) * .008;
+  if (b.kind === 'ramas' || b.load >= robotCap(S.lvl.rCap)) kick(p.x + ax * .4, p.z + az * .4, .42, ax / l * 1.5, az / l * 1.5, 2); return false;
+}
+function runBots(dt) {
+  for (const b of bots) {
+    if (b.kind === 'suelo') {
+      const cap = robotCap(S.lvl.rCap);
+      if (b.load < cap) {
+        if (!b.target || b.target.state !== GROUND) b.target = closest(b.g.position, o => o.state === GROUND && !bots.some(x => x !== b && x.kind === 'suelo' && x.target && Math.hypot(x.target.x - o.x, x.target.z - o.z) < 2.2)) || closest(b.g.position, o => o.state === GROUND);
+        if (b.target) {
+          if (steer(b, b.target.x, b.target.z, dt, .8) && (b.t += dt) > .4) {
+            b.t = 0;
+            for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(10, cap - b.load))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
+          }
+          continue;
+        }
+      }
+      if (b.load && steer(b, W.dump.x, W.dump.z, dt, 2.45)) { pour(b.g.position.clone().setY(1.1), b.load); sell(b.load, b.value); b.load = 0; b.value = 0; }
+    } else {
+      const t = b.target?.olives.some(o => o.state === BRANCH) ? b.target
+        : (b.target = W.trees.filter(t => t.parcel <= S.parcel && !bots.some(x => x !== b && x.target === t) && t.olives.some(o => o.state === BRANCH))
+          .sort((a, c) => dist(a, b.g.position) - dist(c, b.g.position))[0]);
+      if (t && steer(b, t.x + 1.1, t.z + 1.1, dt, .35) && (b.t += dt) > .7 / (1 + .2 * S.lvl.rVel)) {
+        b.t = 0; t.olives.filter(o => o.state === BRANCH).slice(0, 4).forEach(knock); if (b.arm) b.arm.rotation.z = rand(-.25, .25);
+      }
+    }
+  }
+}
+const dist = (a, p) => Math.hypot(a.x - p.x, a.z - p.z);
+function closest(p, test) {
+  let best = null, bd = 1e9;
+  for (const t of W.trees) {
+    if (t.parcel > S.parcel || dist(t, p) - t.reach > bd) continue;
+    for (const o of t.olives) if (test(o)) { const d = dist(o, p); if (d < bd) { bd = d; best = o; } }
+  }
+  return best;
+}
+
+// ---------- tractor articulado con remolque ----------
+const T = { g:tractorModel(), trailer:trailerModel(), speed:0, yaw:Math.PI, tyaw:Math.PI, load:0, value:0 };
+T.g.position.set(12.4, 0, 8); scene.add(T.g, T.trailer);
+T.heap = new THREE.InstancedMesh(NEAR, oliveMat.clone(), 420); T.heap.material.color.setHex(0x3a1c30); T.heap.frustumCulled = false; T.trailer.add(T.heap);
+for (let i = 0; i < 420; i++) { dummy.position.set(rand(-.73, .73), .72 + i / 420 * .5, -2 + rand(-.92, .92)); dummy.rotation.set(rand(0, 6), rand(0, 6), 0); dummy.scale.setScalar(1.35); dummy.updateMatrix(); T.heap.setMatrixAt(i, dummy.matrix); }
+const pile = new THREE.InstancedMesh(NEAR, T.heap.material, 520); pile.position.copy(W.dump); pile.frustumCulled = false; scene.add(pile);
+for (let i = 0; i < 520; i++) { dummy.position.set(rand(-1.55, 1.55), .76 + i / 520 * .5, rand(-.88, .88)); dummy.rotation.set(rand(0, 6), rand(0, 6), 0); dummy.scale.setScalar(1.45); dummy.updateMatrix(); pile.setMatrixAt(i, dummy.matrix); }
+T.a = PH.actor(PH.cuboid(.95, .7, 1.54), 0, .75, 0); T.b = PH.actor(PH.cuboid(1.05, .6, 1.09), 0, .75, 0);
+const hitch = (p, y) => [p.x - Math.sin(y) * 1.25, p.z - Math.cos(y) * 1.25];
+const center = (p, y, k) => [p.x + Math.sin(y) * k, p.z + Math.cos(y) * k];
+function placeTractor() {
+  const p = T.g.position, [hx, hz] = hitch(p, T.yaw), [ax, az] = center(p, T.yaw, .5), [bx, bz] = center({ x:hx, z:hz }, T.tyaw, -2);
+  T.g.rotation.y = T.yaw; T.trailer.position.set(hx, 0, hz); T.trailer.rotation.y = T.tyaw;
+  for (const [o, x, z, y] of [[T.a, ax, az, T.yaw], [T.b, bx, bz, T.tyaw]]) { o.body.setNextKinematicTranslation({ x, y:.75, z }); o.body.setNextKinematicRotation(PH.yawQ(y)); }
+}
+function tractorFits(p, yaw, tyaw) {
+  const [ax, az] = center(p, yaw, .5), h = hitch(p, yaw), [bx, bz] = center({ x:h[0], z:h[1] }, tyaw, -2), own = [T.a.col.handle, T.b.col.handle, P.a.col.handle];
+  return PH.fits(ax, .8, az, yaw, .92, .6, 1.5, own) && PH.fits(bx, .8, bz, tyaw, 1.02, .5, 1.05, own);
+}
+function mount() { crouch(false); P.driving = true; P.yaw = T.yaw + Math.PI; P.pitch = -.2; P.a.enable(false); hand.visible = false; }
+function dismount() {
+  for (const [k, back] of [[1.7, 0], [-1.7, 0], [1.7, 1.5], [-1.7, 1.5]]) {
+    const x = T.g.position.x + Math.cos(T.yaw) * k + Math.sin(T.yaw) * back, z = T.g.position.z - Math.sin(T.yaw) * k + Math.cos(T.yaw) * back;
+    if (!PH.fits(x, .95, z, 0, .33, .8, .33, [P.a.col.handle])) continue;
+    P.driving = false; hand.visible = true; T.speed = 0; P.a.enable(true); P.teleport(x, z); return;
+  }
+  toast('Aquí no hay sitio para bajar');
+}
+function drive(dt) {
+  const gas = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), turn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  T.speed += (gas * (gas < 0 ? 2.6 : 5.5) - T.speed) * Math.min(1, dt * 1.8);
+  const p = T.g.position, yaw = T.yaw + turn * dt * 1.25 * Math.max(-1, Math.min(1, T.speed / 2.5)), n = { x:p.x + Math.sin(yaw) * T.speed * dt, z:p.z + Math.cos(yaw) * T.speed * dt };
+  let ty = T.tyaw + T.speed * dt / 2 * Math.sin(yaw - T.tyaw); const bend = Math.atan2(Math.sin(yaw - ty), Math.cos(yaw - ty)); if (Math.abs(bend) > 1) ty = yaw - Math.sign(bend);
+  if (T.speed < 0) ty += Math.atan2(Math.sin(yaw - ty), Math.cos(yaw - ty)) * Math.min(1, dt * 2.2); // marcha atrás asistida
+  // si no cabe, prueba a deslizar pegado al obstáculo antes de pararse
+  const tries = [[n.x, n.z, yaw, ty], [n.x, n.z, T.yaw, ty], [p.x, n.z, yaw, ty], [n.x, p.z, yaw, ty], [p.x, n.z, T.yaw, T.tyaw], [n.x, p.z, T.yaw, T.tyaw]], ok = tries.find(([x, z, a, b], i) => tractorFits({ x, z }, a, b) && (i < 2 || Math.abs(x - p.x) + Math.abs(z - p.z) > .004));
+  if (ok) { P.yaw += ok[2] - T.yaw; p.x = ok[0]; p.z = ok[1]; T.yaw = ok[2]; T.tyaw = ok[3]; if (ok !== tries[0]) T.speed *= 1 - dt * 1.5; } else { if (Math.abs(T.speed) > 1.5) beep(60, .15, 'square', .1); T.speed *= -.25; }
+  placeTractor(); for (const w of [...T.g.userData.wheels, ...T.trailer.userData.wheels]) w.rotation.x += T.speed * dt / .5; T.g.getObjectByName('cepillo').rotation.x += T.speed * dt * 4; T.g.getObjectByName('volante').rotation.z = turn * .5;
+  const cap = trailerCap(S.lvl.trCap), [fx, fz] = center(p, T.yaw, 1.7);
+  if (Math.abs(T.speed) > .4 && T.load < cap) {
+    const list = groundNear(fx, fz, 1 + S.lvl.trWidth * .25, Math.min(16, cap - T.load)), to = new THREE.Vector3(T.trailer.position.x - Math.sin(T.tyaw) * 2, 1.2, T.trailer.position.z - Math.cos(T.tyaw) * 2);
+    list.forEach((o, i) => { if (i < 6) fly(new THREE.Vector3(o.x, o.y, o.z), to, .55, 1.5); T.value += take(o); T.load++; }); if (list.length && Math.random() < .2) beep(120, .08, 'sawtooth', .04);
+  } else kick(fx, fz, 1, Math.sin(T.yaw) * T.speed, Math.cos(T.yaw) * T.speed, 8);
+  camera.position.set(p.x - Math.sin(T.yaw) * .5, 2.02, p.z - Math.cos(T.yaw) * .5); P.pos.copy(camera.position);
+}
+
+const riding = () => T.value + bots.reduce((n, b) => n + b.value, 0);
+
+// ---------- easter eggs y aceituna de oro ----------
+const E = W.eggs, saw = { bows:0, digs:0, bow:0, rise:0, pot:0, hits:0, hitAt:0, drop:null, near:1e9 };
+const coop = createCoop({ root:$('coop'), money:() => S.money, change:n => { S.money += n; save(); }, refresh:() => hud(), gold:() => S.gold, setGold:v => { S.gold = v; save(); }, beep, onClose:lock,
+  onKeep:() => { P.teleport(6, 13.1); P.yaw = Math.PI; P.pitch = 0; camera.position.copy(P.pos); camera.rotation.set(0, P.yaw, 0); renderer.clear(); renderer.render(scene, camera); coop.slot(true); } });
+function lock() { try { $('c').requestPointerLock()?.catch?.(() => {}); } catch {} } // tras pulsar Esc el navegador puede negarse un momento: se sigue con un clic
+const openCoop = f => { mouse = false; document.exitPointerLock(); f(); };
+const goldTree = () => { // un olivo secreto por parcela, distinto en cada campaña
+  S.goldTrees ??= PARCELS.map((_, p) => Math.floor(Math.random() * W.trees.filter(t => t.parcel === p).length)); return S.eggs['oro' + S.parcel] ? null : W.trees.filter(t => t.parcel === S.parcel)[S.goldTrees[S.parcel]]; };
+function syncEggs() {
+  E.bag.visible = !S.eggs.talega; E.purse.visible = saw.bows >= 3 && !S.eggs.espanta; E.mark.visible = !S.eggs.lata; E.tin.visible = saw.digs >= 5 && !S.eggs.lata;
+  if (S.eggs.talega) for (const q of E.stones) q.away = true; if (S.eggs.llave || S.eggs.arca) saw.pot = 1; E.key.visible = !!saw.pot && !S.eggs.llave && !S.eggs.arca; E.loot.visible = !!S.eggs.arca;
+}
+function newSeason() {
+  Object.assign(saw, { bows:0, digs:0, rise:0, pot:0, hits:0, drop:null }); S.goldTrees = null; E.gold.visible = false; for (const q of E.stones) { q.away = false; q.k = 0; q.set = q.off = false; q.col.enable(true); q.m.rotation.set(0, 0, 0); q.m.position.set(...q.from); q.col.body.setTranslation({ x:q.from[0], y:.28, z:q.from[2] }); } syncEggs();
+  for (const b of bots) { b.target = null; b.a.teleport(2.6 - bots.indexOf(b) * 1.1, .46, 4.4); b.g.position.set(2.6 - bots.indexOf(b) * 1.1, 0, 4.4); } T.g.position.set(12.4, 0, 8); T.yaw = T.tyaw = Math.PI; placeTractor();
+}
+function found(key, euros, text) { S.eggs[key] = 1; const v = euros * S.season; S.money += v; toast(`${text} +${v.toLocaleString('es-ES')} €`, 4); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .2), i * 110)); syncEggs(); save(); }
+// tres golpes de vara al olivo secreto y cae la aceituna de oro
+function hitTree(from, dir, reach, aimed) {
+  const t = goldTree(); if (!t || E.gold.visible || performance.now() - saw.hitAt < 300) return;
+  if (aimed !== t) { if (aimed) return; const v = new THREE.Vector3(t.x - from.x, 2.7 - from.y, t.z - from.z), along = v.dot(dir); if (along < 0 || along > reach + 1.8 || v.lengthSq() - along * along > 3.2) return; }
+  saw.hitAt = performance.now(); if (++saw.hits < 3) { toast(['Algo ha brillado ahí arriba…', '¡Se mueve! Dale otra'][saw.hits - 1], 1.5); beep(900 + saw.hits * 200, .12); return; }
+  const a = Math.atan2(P.pos.z - t.z, P.pos.x - t.x), r = 1.5; saw.gp = S.parcel; saw.drop = { y:2.6, v:0 }; E.gold.position.set(t.x + Math.cos(a) * r, 2.6, t.z + Math.sin(a) * r); E.gold.visible = true; saw.hits = 0; toast('¡Una aceituna de oro!', 2.5); [1047, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, .2), i * 90));
+}
+function takeGold() { if (!E.gold.visible) return; E.gold.visible = false; saw.drop = null; S.eggs['oro' + saw.gp] = 1; S.gold += 50; /* vale 50 € */ save(); beep(1200, .3); openCoop(coop.found); }
+function moveStone() { const q = E.stones.find(q => !q.away); if (!q) return; q.away = true; beep(90, .25, 'sawtooth', .09); toast(E.stones.every(q => q.away) ? 'Aquí hay algo…' : 'Una menos', 1.4); }
+function dig(x, z) { if (S.eggs.lata || saw.digs >= 5 || Math.hypot(x - CROSS.x, z - CROSS.z) > 1.1) return; saw.digs++; beep(110, .12, 'sawtooth', .09); toast(saw.digs < 5 ? ['Aquí suena hueco…', 'Algo hay…', 'Metálico…', 'Ya casi…'][saw.digs - 1] : '¡Una caja de galletas!', 1.4); syncEggs(); }
+function bowed() { // te agachas delante del espantapájaros y él te devuelve la reverencia
+  const d = Math.hypot(P.pos.x - CROW.x, P.pos.z - CROW.z); if (d > 3.2 || S.eggs.espanta || saw.bows >= 3) return; const v = camera.getWorldDirection(new THREE.Vector3()); if ((CROW.x - P.pos.x) * v.x + (CROW.z - P.pos.z) * v.z < 0) return;
+  saw.bows++; saw.bow = 1; beep(330 + saw.bows * 80, .2); toast(['Te devuelve la reverencia', '¿Se ha movido?', 'Se le ha caído algo'][saw.bows - 1], 2); syncEggs();
+}
+function runEggs(dt) {
+  saw.bow = Math.max(0, saw.bow - dt * .8); E.body.rotation.x = Math.sin(saw.bow * Math.PI) * .75; E.crow.rotation.y = Math.atan2(P.pos.x - CROW.x, P.pos.z - CROW.z);
+  if (E.tin.visible) { saw.rise = Math.min(1, saw.rise + dt * 1.5); E.tin.position.y = -.3 + saw.rise * .32; }
+  if (saw.drop) { const d = saw.drop; d.v -= 9.8 * dt; d.y += d.v * dt; if (d.y <= 0) { d.y = 0; if (d.v < -1.2) { d.v *= -.42; beep(1500, .06); } else saw.drop = null; } E.gold.position.y = d.y; }
+  if (E.gold.visible) E.gold.children[0].rotation.y += dt * 2;
+  for (const q of E.stones) { if (q.away && q.k < 1) { q.k = Math.min(1, q.k + dt * 1.8); const e = q.k * q.k * (3 - 2 * q.k); for (let i = 0; i < 3; i++) q.m.position.setComponent(i, q.from[i] + (q.to[i] - q.from[i]) * e); q.m.position.y += Math.sin(e * Math.PI) * .06; q.m.rotation.y = e * 1.2; }
+    if (q.away && !q.set) { if (!q.off) { q.off = true; q.col.enable(false); } if (q.k === 1 && Math.abs(P.pos.x - q.to[0]) > .75) { q.set = true; q.off = false; q.col.body.setTranslation({ x:q.to[0], y:.28, z:q.to[2] }); q.col.enable(true); } } }
+  E.pot.rotation.z += ((saw.pot ? 1.45 : 0) - E.pot.rotation.z) * Math.min(1, dt * 7); E.pot.position.x = POT.x - Math.sin(E.pot.rotation.z) * .3; { const px = POT.x - (saw.pot ? .6 : 0); if (saw.potX !== px && Math.hypot(P.pos.x - px, P.pos.z - POT.z) > .65) { saw.potX = px; E.potCol.body.setTranslation({ x:px, y:.2, z:POT.z }); } } E.pot.position.y = Math.sin(E.pot.rotation.z) * .2;
+  E.lid.rotation.x += ((S.eggs.arca ? -1.75 : 0) - E.lid.rotation.x) * Math.min(1, dt * 5);
+  const gt = goldTree(), tw = (performance.now() / 1000) % 3.4; E.glint.visible = !!gt && !E.gold.visible && tw < .7; if (E.glint.visible) { const a = Math.atan2(P.pos.z - gt.z, P.pos.x - gt.x) + .35; E.glint.position.set(gt.x + Math.cos(a) * 2.2, 2.75, gt.z + Math.sin(a) * 2.2); E.glint.scale.setScalar(.5 * Math.sin(tw / .7 * Math.PI)); E.glint.material.rotation = tw * 1.5; }
+}
+// cuando quedan pocas, un haz de luz señala dónde están
+const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(.035, .035, 3, 8, 1, true).translate(0, 1.5, 0), new THREE.MeshBasicMaterial({ color:0xffe36b, transparent:true, opacity:.5, depthWrite:false, side:THREE.DoubleSide }), 25); beams.frustumCulled = false; beams.count = 0; scene.add(beams);
+function pointLast() { let n = 0; const left = total(S.parcel) - S.taken[S.parcel]; if (left <= 25) for (const t of W.trees) if (t.parcel === S.parcel) for (const o of t.olives) if (o.state !== GONE && n < 25) { dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); beams.setMatrixAt(n++, dummy.matrix); } beams.count = n; beams.instanceMatrix.needsUpdate = true; }
+
+// ---------- progreso ----------
+const total = p => W.trees.filter(t => t.parcel === p).length * (PER_GROUND + PER_BRANCH);
+function openGates() {
+  W.gates.forEach((g, i) => { g.open = i < S.parcel; g.col.enable(!g.open); });
+}
+function progress() {
+  const p = S.parcel, need = Math.floor(total(p) * UNLOCK_AT);
+  if (S.taken[p] < need) return;
+  if (p < PARCELS.length - 1) {
+    S.parcel++; openGates(); toast(`¡Abierta la parcela ${PARCELS[S.parcel].name}! Paga x${PARCELS[S.parcel].value}`, 3.5);
+  } else {
+    S.season++; S.parcel = 0; S.eggs = {}; newSeason(); S.taken = PARCELS.map(() => 0); spawnOlives(); openGates(); if (P.driving) dismount(); P.teleport(0, 11);
+    toast(`Campaña ${S.season}: cosecha nueva, paga x${S.season}`, 4);
+  }
+  beep(523, .2); setTimeout(() => beep(784, .4), 180); save();
+}
+function refreshStands() {
+  for (const s of W.stands) { const has = S.owned.includes(s.id); s.model.visible = !has; s.tag.visible = !has; }
+}
+function applyUpgrades() { W.trees.forEach(t => t.net.visible = !!S.lvl.fardos); const on = !!S.lvl.tractor; T.g.visible = T.trailer.visible = on; T.a.enable(on); T.b.enable(on); if (on) placeTractor(); syncBots(); }
+
+// ---------- HUD ----------
+function hud() {
+  $('mVal').textContent = Math.floor(S.money).toLocaleString('es-ES');
+  const cap = P.driving ? trailerCap(S.lvl.trCap) : bagCap(), n = P.driving ? T.load : S.bag;
+  $('bagVal').textContent = `${n}/${cap}`; $('bag').classList.toggle('full', n >= cap);
+  const p = S.parcel, need = Math.floor(total(p) * UNLOCK_AT);
+  $('gTitle').textContent = PARCELS[p].name;
+  $('gText').textContent = `${Math.min(S.taken[p], need).toLocaleString('es-ES')} / ${need.toLocaleString('es-ES')}`;
+  $('gBar').style.width = `${Math.min(100, S.taken[p] / need * 100)}%`;
+  $('gPay').textContent = `Pago x${PARCELS[p].value * S.season}`; $('gGoal').textContent = p < PARCELS.length - 1 ? `Abre: ${PARCELS[p + 1].name}` : 'Nueva campaña';
+  const pk = (S.eggs.llave && !S.eggs.arca ? '<span>Llave antigua</span>' : '') + (S.gold ? '<span><i></i>Aceituna de oro</span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
+  const html = P.driving ? '' : slots().map(id => `<div class="${id === S.tool ? 'on' : ''}">${icon(id)}</div>`).join('');
+  if ($('tools').dataset.h !== html) { $('tools').innerHTML = html; $('tools').dataset.h = html; };
+}
+// solo lo mejor de cada tipo: mano, suelo, ramas y tronco
+function slots() { return ['both', 'ground', 'tree', 'trunk'].map(k => TOOLS.filter(t => t.on === k && S.owned.includes(t.id)).pop()?.id).filter(Boolean); }
+
+// ---------- panel de mejoras ----------
+let tab = 'Jugador', sel = 'cap';
+const panelOpen = () => !$('panel').classList.contains('hidden');
+function togglePanel() {
+  if (panelOpen()) { $('panel').classList.add('hidden'); lock(); }
+  else { $('panel').classList.remove('hidden'); mouse = false; document.exitPointerLock(); renderPanel(); }
+}
+const can = u => S.lvl[u.id] < u.max && S.money >= u.cost(S.lvl[u.id]) && (!u.need || S.lvl[u.need]);
+const HEAD = { Jugador:'manos', Robots:'rSuelo', Tractor:'tractor' };
+function renderPanel() {
+  const tabs = [...new Set(UPGRADES.map(u => u.tab))];
+  $('tabs').innerHTML = tabs.map(t => `<button class="${t === tab ? 'on' : ''} ${UPGRADES.some(u => u.tab === t && can(u)) ? 'dot' : ''}" data-tab="${t}">${t}</button>`).join('');
+  const list = UPGRADES.filter(u => u.tab === tab); if (!list.some(u => u.id === sel)) sel = list[0].id;
+  $('grid').innerHTML = `<div class="row"><div class="it head">${icon(HEAD[tab])}</div>${list.map(u => `<div class="it ${u.id === sel ? 'on' : ''} ${can(u) ? 'can' : ''} ${u.need && !S.lvl[u.need] ? 'no' : ''}" data-up="${u.id}">${icon(u.id)}<small>${S.lvl[u.id]}/${u.max}</small></div>`).join('')}</div>`;
+  $('pVal').textContent = Math.floor(S.money).toLocaleString('es-ES');
+  const u = list.find(u => u.id === sel), l = S.lvl[u.id], max = l >= u.max, need = u.need && !S.lvl[u.need] ? UPGRADES.find(x => x.id === u.need).name : null;
+  $('detail').innerHTML = `<div class="big">${icon(u.id)}</div><h3>${u.name}</h3><p>${u.desc}</p><p><b>${u.show(l)}</b>${max ? '' : ` → <b>${u.show(l + 1)}</b>`}</p><button data-buy="${u.id}" ${can(u) ? '' : 'disabled'}>${max ? 'Al máximo' : need ? `Antes: ${need}` : `<i class="coin"></i>${u.cost(l).toLocaleString('es-ES')}`}</button>`;
+}
+$('panel').addEventListener('click', e => {
+  const el = e.target.closest('[data-tab],[data-up],[data-buy]');
+  if (!el) return;
+  if (el.dataset.tab) tab = el.dataset.tab;
+  if (el.dataset.up) sel = el.dataset.up;
+  if (el.dataset.buy) {
+    const u = UPGRADES.find(u => u.id === el.dataset.buy);
+    S.money -= u.cost(S.lvl[u.id]); S.lvl[u.id]++; applyUpgrades(); beep(660, .2); save();
+  }
+  renderPanel(); hud();
+});
+let resetArmed = false;
+$('reset').onclick = () => {
+  if (!resetArmed) { resetArmed = true; $('reset').textContent = '¿Seguro? Pulsa otra vez'; return; }
+  localStorage.removeItem(SAVE); S = null; location.reload();
+};
+
+// ---------- controles ----------
+$('play').onclick = () => { audio ??= new AudioContext(); $('start').classList.add('hidden'); lock(); };
+$('c').onclick = () => { if (!playing() && !panelOpen() && !coop.isOpen) lock(); };
+addEventListener('mousemove', e => {
+  if (!playing()) return;
+  P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022));
+});
+addEventListener('mousedown', e => { if (playing() && e.button === 0) mouse = true; });
+addEventListener('mouseup', () => mouse = false);
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Tab') { e.preventDefault(); if (coop.isOpen) coop.close(); else if ($('start').classList.contains('hidden')) togglePanel(); }
+  if (e.code === 'Escape' && panelOpen()) $('panel').classList.add('hidden');
+  if (e.code === 'KeyE' && !e.repeat && playing()) { context()?.run?.(); save(); }
+  const id = slots()[+e.key - 1]; if (id && playing() && !P.driving) equip(id);
+});
+addEventListener('wheel', e => { if (!playing() || P.driving) return; const l = slots(), i = Math.max(0, l.indexOf(S.tool)); equip(l[(i + (e.deltaY > 0 ? 1 : l.length - 1)) % l.length]); });
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('blur', () => { mouse = false; for (const k in keys) keys[k] = false; });
+addEventListener('beforeunload', () => { if (S) save(); });
+
+// ---------- bucle ----------
+if (!slots().includes(S.tool)) S.tool = slots()[0];
+applyUpgrades(); refreshStands(); openGates(); syncEggs(); equip(S.tool);
+let last = performance.now(), slow = 0, tick = 0;
+// calidad automática: si el equipo no llega, baja resolución y hierba; si le sobra, sube
+const LEVELS = [[.7, 5000, 4], [.85, 7000, 3], [1, 9000, 3], [1.25, 12000, 2], [1.5, 13000, 2]];
+const Q = { level:2, shadow:3, n:0, t:0, wait:2, top:4 };
+function setQuality(l) { Q.level = l; const [pr, g, s] = LEVELS[l]; renderer.setPixelRatio(Math.min(devicePixelRatio * Math.min(1, pr), pr)); W.setGrass(g); Q.shadow = s; }
+function autoQuality(dt) {
+  if ((Q.wait -= dt) > 0 || document.hidden) return; Q.n++; Q.t += dt; if (Q.t < 2) return; const fps = Q.n / Q.t; Q.n = Q.t = 0;
+  if (fps < 48 && Q.level > 0) { Q.top = Q.level - 1; setQuality(Q.level - 1); Q.wait = 1; } else if (fps > 58 && Q.level < Q.top) { setQuality(Q.level + 1); Q.wait = 1; }
+}
+setQuality(2);
+function lod() { for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < 60; } }
+lod();
+function frame(dt) {
+  let moving = 0; runEggs(dt); if (!P.driving) crouch(!!keys.KeyC);
+  if (P.driving) drive(dt);
+  else {
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), len = Math.hypot(f, s) || 1, v = 3.6 * (1 + .1 * S.lvl.walk) * (P.crouch ? .5 : keys.ShiftLeft ? 1.6 : 1) / len;
+    const vx = (-Math.sin(P.yaw) * f + Math.cos(P.yaw) * s) * v, vz = (-Math.cos(P.yaw) * f - Math.sin(P.yaw) * s) * v; moving = Math.hypot(vx, vz);
+    P.vy = P.ground && P.vy <= 0 ? (keys.Space && !P.crouch ? 4.3 : -1) : P.vy - 12 * dt;
+    const m = P.a.move(vx * dt, P.vy * dt, vz * dt); P.ground = m.ground; if (P.vy > 0 && m.y - P.a.p.y < P.vy * dt * .3) P.vy = 0;
+    P.eye += ((P.crouch ? .3 : EYE) - P.eye) * Math.min(1, dt * 11); P.pos.set(m.x, m.y + P.eye, m.z);
+    if (Math.abs(m.x) > 18 || m.z > 20 || m.z < PARCELS[S.parcel].z1 + .1) P.teleport(Math.max(-17.5, Math.min(17.5, m.x)), Math.max(PARCELS[S.parcel].z1 + .8, Math.min(19.5, m.z))); // último seguro
+    if (P.ground) { P.bob += moving * dt * 2.1; kick(m.x, m.z, .3, vx, vz, 3); }
+    camera.position.copy(P.pos); camera.position.y += Math.sin(P.bob * 2) * .022 * Math.min(1, moving);
+  }
+  camera.rotation.set(P.pitch, P.yaw, 0); camera.updateMatrixWorld();
+  P.cool -= dt; const using = mouse && !P.driving; if (using && P.cool <= 0) useTool();
+  P.swing = Math.max(0, P.swing - dt * 4.5);
+  const [x, y, z, rx, rz] = hand.userData.rest, k = Math.sin(P.swing * Math.PI), buzz = using && ['vareador', 'aspiradora', 'vibrador'].includes(S.tool) ? Math.sin(performance.now() / 9) * .006 : 0;
+  const bx = Math.cos(P.bob) * .008, by = Math.sin(P.bob * 2) * .008, sweep = S.tool === 'rastrillo' || S.tool === 'rulo', whip = S.tool === 'vara';
+  hand.position.set(x + bx + buzz, y + by - (sweep ? k * .1 : 0), z + (sweep ? k * .16 : 0)); hand.rotation.set(rx - (whip ? k * .42 : sweep ? k * .12 : 0) + buzz, 0, rz + (whip ? k * .22 : 0));
+  hand.traverse(o => { if (o.name === 'dedo' && using) o.rotation.z = Math.sign(o.rotation.z) * (.38 + Math.sin(performance.now() / 28) * .22); if (o.name === 'rueda' && P.swing) o.rotation.x -= dt * 14; });
+  runBots(dt); PH.step(dt); runOlives(dt); runFlyers(dt); W.update(dt, P.pos);
+  pile.count = Math.round(520 * Math.min(1, S.sold / 2600));
+  T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
+  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ''; }
+  if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
+  renderer.clear(); renderer.render(scene, camera); if (!P.driving && S.tool !== 'manos') { renderer.clearDepth(); renderer.render(view, viewCam); }
+}
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!panelOpen() && !coop.isOpen) { frame(dt); autoQuality(dt); }
+  requestAnimationFrame(loop);
+}
+setInterval(() => S && save(), 5000);
+requestAnimationFrame(loop);
+
+// para probar desde la consola
+$('play').disabled = false; $('play').textContent = 'Jugar';
+window.__game = { coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, beams, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
