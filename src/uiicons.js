@@ -13,5 +13,7 @@ export const ICON = {
   fumar: line('M9 34h30', 8, `<path d="M9 30v8h9v-8z" fill="#e8913a"/><path d="M33 24q-6-5 0-9t0-9" fill="none" stroke="${C}" stroke-width="3.500" stroke-linecap="round"/>`),
   secreto: solid('M19 6h10l-2 24h-6z M24 35a5 5 0 1 1 0 10a5 5 0 1 1 0-10z'),
   llave: solid('M17 14a10 10 0 1 1-.1 0z M16 20a4 4 0 1 0 .1 0z M25 21h18v13h-6v-7h-3v5h-5v-5h-4z'),
+  saltar: solid('M18 40V23H9L24 7l15 16h-9v17z'),
+  menu: solid('M9 9h30v7H9z M9 21h30v7H9z M9 33h30v7H9z'),
   atras: solid('M22 9L7 24l15 15v-9h19V18H22z'),
 };

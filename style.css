@@ -81,12 +81,11 @@ body{font-weight:700;text-rendering:optimizeLegibility;-webkit-font-smoothing:an
 .touch #t-ui>div{position:fixed;display:grid;place-items:center;border-radius:50%;touch-action:none}
 .touch #t-ui .ico{width:62%;height:62%;pointer-events:none}
 .touch #t-ui>div:active,.touch #t-ui>div.on{transform:translateY(4px);filter:brightness(1.18)}
-.touch #t-coger{right:calc(20px + env(safe-area-inset-right));bottom:22px;width:96px;height:96px}
-.touch #t-usar{right:126px;bottom:92px;width:72px;height:72px;visibility:hidden}
+.touch #t-coger{right:calc(6px + env(safe-area-inset-right));bottom:22px;width:96px;height:96px}
+.touch #t-usar{right:calc(18px + env(safe-area-inset-right));bottom:134px;width:72px;height:72px;visibility:hidden}
 .touch #t-usar.show{visibility:visible}
-.touch #t-herr{right:calc(22px + env(safe-area-inset-right));bottom:134px;width:62px;height:62px}
-.touch #t-mej{right:calc(22px + env(safe-area-inset-right));top:58px;width:62px;height:62px}
-.touch #t-aga{right:138px;bottom:18px;width:62px;height:62px}
+.touch #t-herr{right:calc(23px + env(safe-area-inset-right));bottom:220px;width:62px;height:62px}
+.touch #t-aga{right:calc(118px + env(safe-area-inset-right));bottom:22px;width:62px;height:62px}
 .touch #t-ui.off,.touch #t-pad.off{display:none}
 .touch #cross{top:50%}
 .touch #goal{top:8px;left:calc(8px + env(safe-area-inset-left));width:184px;padding:6px 9px;font-size:11px}
@@ -94,11 +93,15 @@ body{font-weight:700;text-rendering:optimizeLegibility;-webkit-font-smoothing:an
 .touch #money{top:8px;right:calc(8px + env(safe-area-inset-right));font-size:16px;padding:4px 12px 4px 6px}
 .touch #hint{top:8px;font-size:12px;padding:6px 12px;max-width:44vw;pointer-events:auto}
 .touch #streak{top:46px;right:96px}
-.touch #bl{left:calc(8px + env(safe-area-inset-left));top:88px;bottom:auto;flex-direction:row;flex-wrap:wrap;width:200px;gap:5px}
-.touch #bl kbd,.touch #bl b:first-child:not(#bagVal){display:none}
-.touch #fumar,.touch #musica,.touch #bag{font-size:11px;padding:5px 9px;pointer-events:auto}
-.touch #pocket span{font-size:10px;padding:3px 7px}
-.touch #tools div{width:30px;height:30px;font-size:18px}
+.touch #bl{left:calc(8px + env(safe-area-inset-left));top:104px;bottom:auto;flex-direction:column;gap:8px}
+.touch #bl kbd,.touch #bl b:first-child:not(#bagVal),.touch #tools{display:none}
+.touch #bag{font-size:13px;padding:6px 14px 6px 10px}
+.touch #t-fila{position:relative;display:flex;gap:8px}
+.touch #t-abrir,.touch #t-mej{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;touch-action:none}
+.touch #t-fila .ico{width:70%;height:70%;pointer-events:none}
+.touch #t-menu{position:absolute;left:calc(100% + 10px);top:-6px;display:none;gap:8px;align-items:center;padding:6px 8px;background:#3f2008e6;border-radius:99px;box-shadow:0 4px 10px #0006;z-index:5}
+.touch #t-menu.open{display:flex}
+.touch #pocket{flex-wrap:nowrap;white-space:nowrap}.touch #pocket span{font-size:12px;min-height:36px}
 .touch #habla{bottom:auto;top:52px;font-size:17px;padding:16px 16px 12px;width:min(460px,60vw)}
 .touch #toast{font-size:19px;top:30%}
 .touch #start{padding-left:calc(5vw + env(safe-area-inset-left));overflow:auto}
@@ -110,7 +113,7 @@ body{font-weight:700;text-rendering:optimizeLegibility;-webkit-font-smoothing:an
 
 /* madera: botones redondos y tablillas, como carteles de campo */
 :root{--veta:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2796%27%20height%3D%2796%27%3E%3Cg%20stroke%3D%27%234a2508%27%20stroke-linecap%3D%27round%27%20fill%3D%27none%27%3E%3Cpath%20d%3D%27M0%2022q24%203%2048%200t48%201%27%20stroke-width%3D%271.6%27%20opacity%3D%27.45%27/%3E%3Cpath%20d%3D%27M0%2050q30-3%2058%201t38-1%27%20stroke-width%3D%271.6%27%20opacity%3D%27.45%27/%3E%3Cpath%20d%3D%27M0%2076q22%203%2050%200t46%201%27%20stroke-width%3D%271.6%27%20opacity%3D%27.45%27/%3E%3Cpath%20d%3D%27M2%2036h14M70%2063h20M34%2088h16M60%2010h12%27%20stroke-width%3D%273%27%20opacity%3D%27.55%27/%3E%3C/g%3E%3C/svg%3E")}
-.madera,#goal,#money,#bag,#pocket span,#tools div,#musica,#fumar,#hint,#streak,.touch #t-ui>div,#play,#finGo{
+.madera,#goal,#money,#bag,#pocket span,#tools div,#musica,#fumar,#hint,#streak,.touch #t-ui>div,#t-abrir,#t-mej,#play,#finGo{
   background:var(--veta),linear-gradient(180deg,#e7a447,#b9752f 45%,#7d4a24);border:3px solid #3f2008;color:#fff0cf;
   box-shadow:inset 0 2px 0 #ffd58a99,inset 0 -3px 0 #0003,0 4px 0 #2b1505,0 6px 10px #0005;text-shadow:0 2px 0 #3a1f08,1px 0 0 #3a1f08,-1px 0 0 #3a1f08,0 -1px 0 #3a1f08}
 #goal{border-radius:14px}#goal .s{color:#ffe0a8}#goal svg{color:#fff0cf}
@@ -123,7 +126,7 @@ body{font-weight:700;text-rendering:optimizeLegibility;-webkit-font-smoothing:an
 #musica .ico,#fumar .ico{width:70%;height:70%}
 #bl #musica b,#bl #fumar b{position:absolute;right:-8px;bottom:-5px;margin:0;font-size:11px;text-shadow:none;line-height:1;padding:3px 6px}
 #musica.off .ico{opacity:.4}#musica.off::after{content:"";position:absolute;width:74%;height:5px;border-radius:3px;background:#d8432a;border:1px solid #3a1f08;transform:rotate(-45deg)}
-.touch #musica,.touch #fumar{width:44px;height:44px;padding:0}
+.touch #musica,.touch #fumar{width:48px;height:48px;padding:0}
 .touch #bl kbd,.touch #bl #musica b,.touch #bl #fumar b{display:none}
 .touch #t-ui #t-coger{background:var(--veta),linear-gradient(180deg,#b4d455,#7ea22c 45%,#4a6415)}
 .touch #t-ui #t-usar{background:var(--veta),linear-gradient(180deg,#ffd66b,#eb9a1f 45%,#a85a10)}
@@ -131,3 +134,10 @@ body{font-weight:700;text-rendering:optimizeLegibility;-webkit-font-smoothing:an
 .madera,.touch #t-atras{font-family:Fredoka,Nunito,sans-serif;font-weight:600;border-radius:99px}
 #play,#finGo{text-shadow:0 2px 0 #3a1f08}
 #pocket span{align-items:center;gap:4px;padding:3px 10px 3px 7px;min-height:30px}#pocket .ico{width:22px;height:22px}
+.touch #t-saltar{right:calc(118px + env(safe-area-inset-right));bottom:96px;width:62px;height:62px}
+/* moneda de verdad */
+.coin{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2048%2048%27%3E%3Ccircle%20cx%3D%2724%27%20cy%3D%2724%27%20r%3D%2722.5%27%20fill%3D%27%23c8861a%27%20stroke%3D%27%234a2a05%27%20stroke-width%3D%273%27/%3E%3Ccircle%20cx%3D%2724%27%20cy%3D%2724%27%20r%3D%2719.5%27%20fill%3D%27none%27%20stroke%3D%27%23ffe08a%27%20stroke-width%3D%273%27%20stroke-dasharray%3D%272.2%202.9%27/%3E%3Ccircle%20cx%3D%2724%27%20cy%3D%2724%27%20r%3D%2715.5%27%20fill%3D%27%23ffcb3d%27%20stroke%3D%27%239a6208%27%20stroke-width%3D%272%27/%3E%3Cpath%20d%3D%27M31%2017.5a8.5%208.5%200%201%200%200%2013M13.5%2021.500h13M13.500%2026.500h11%27%20fill%3D%27none%27%20stroke%3D%27%238a5306%27%20stroke-width%3D%273.400%27%20stroke-linecap%3D%27round%27/%3E%3Cpath%20d%3D%27M13%2018a13%2013%200%200%201%2012-8%27%20fill%3D%27none%27%20stroke%3D%27%23fff6cc%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat!important;border:0!important;box-shadow:0 2px 3px #0006!important;border-radius:50%!important}
+#money .coin{width:26px;height:26px}
+.touch #bl{z-index:6}
+.touch #t-menu{width:max-content}.touch #t-menu>*{flex:none}
+.touch #t-menu #pocket span{height:48px;min-height:0;padding:0 14px 0 10px;border-radius:99px;font-size:15px}
