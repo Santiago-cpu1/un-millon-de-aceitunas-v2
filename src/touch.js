@@ -6,7 +6,7 @@ export const TOUCH = matchMedia('(pointer: coarse)').matches || location.search.
 export function setupTouch({ P, keys, look, hold, use, next, panel, crouch, playing }) {
   const body = document.body; body.classList.add('touch');
   document.exitPointerLock ||= () => {}; // Safari del iPhone no lo tiene
-  const fit = () => { body.style.setProperty('--panel', Math.min(1, innerHeight / 500, innerWidth / 880)); body.style.setProperty('--menu', Math.min(1, innerHeight / 430)); }; // que quepan el panel y el menú
+  const fit = () => { body.style.setProperty('--menu', Math.min(1, innerHeight / 430)); }; // que quepa el menú de inicio
   addEventListener('resize', fit); fit();
   const el = (id, html, parent = body) => { const e = document.createElement('div'); e.id = id; e.innerHTML = html; parent.appendChild(e); return e; };
   const pad = el('t-pad', ''), stick = el('t-stick', '<i></i>', pad), knob = stick.firstChild, ui = el('t-ui', '');
