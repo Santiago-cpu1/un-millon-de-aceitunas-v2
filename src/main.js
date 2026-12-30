@@ -546,18 +546,19 @@ addEventListener('beforeunload', () => { if (S) save(); });
 if (!slots().includes(S.tool)) S.tool = slots()[0];
 applyUpgrades(); refreshStands(); openGates(); syncEggs(); equip(S.tool);
 let last = performance.now(), slow = 0, tick = 0;
-// calidad automática: si el equipo no llega, baja resolución y hierba; si le sobra, sube
-const LEVELS = [[.7, 5000, 4], [.85, 7000, 3], [1, 9000, 3], [1.25, 12000, 2], [1.5, 13000, 2]];
-const Q = { level:2, shadow:3, n:0, t:0, wait:2, top:4 };
-function setQuality(l) { Q.level = l; const [pr, g, s] = LEVELS[l]; renderer.setPixelRatio(Math.min(devicePixelRatio * Math.min(1, pr), pr)); W.setGrass(g); Q.shadow = s; }
-function autoQuality(dt) {
-  if ((Q.wait -= dt) > 0 || document.hidden) return; Q.n++; Q.t += dt; if (Q.t < 2) return; const fps = Q.n / Q.t; Q.n = Q.t = 0;
-  if (fps < 48 && Q.level > 0) { Q.top = Q.level - 1; setQuality(Q.level - 1); Q.wait = 1; } else if (fps > 58 && Q.level < Q.top) { setQuality(Q.level + 1); Q.wait = 1; }
+// calidad automática: si el equipo no llega, baja resolución, hierba, sombras y aceitunas lejanas; si le sobra, sube
+const LEVELS = [[.5, 2000, 12, 26], [.6, 3500, 6, 36], [.7, 5000, 4, 60], [.85, 7000, 3, 60], [1, 9000, 3, 60], [1.25, 12000, 2, 60], [1.5, 13000, 2, 60]];
+const Q = { level:4, shadow:3, far:60, n:0, t:0, wait:2, top:6 };
+function setQuality(l) { Q.level = l; const [pr, g, s, far] = LEVELS[l]; renderer.setPixelRatio(Math.min(devicePixelRatio * Math.min(1, pr), pr)); W.setGrass(g); Q.shadow = s; Q.far = far; }
+function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y más niveles de golpe
+  if (document.hidden || real > 1) { Q.n = Q.t = 0; return; }
+  if ((Q.wait -= real) > 0) return; Q.n++; Q.t += real; if (Q.t < (Q.n / Q.t < 30 ? 1 : 2)) return; const fps = Q.n / Q.t; Q.n = Q.t = 0;
+  if (fps < 48 && Q.level > 0) { const l = Math.max(0, Q.level - (fps < 20 ? 3 : fps < 32 ? 2 : 1)); Q.top = Math.max(l, Q.level - 1); setQuality(l); Q.wait = .5; } else if (fps > 58 && Q.level < Q.top) { setQuality(Q.level + 1); Q.wait = 1; }
 }
-setQuality(2);
-function lod() { for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < 60; } }
+setQuality(4);
+function lod() { for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < Q.far; } }
 lod();
-function frame(dt) {
+function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
   if ($('start').classList.contains('hidden')) S.time += dt;
   let moving = 0; runEggs(dt); if (!P.driving) crouch(!!keys.KeyC);
   if (P.driving) drive(dt);
@@ -584,15 +585,19 @@ function frame(dt) {
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
   if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
+  if (!paint) return;
   if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
   renderer.clear(); renderer.render(scene, camera); if (!P.driving && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
 }
 function loop(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (!panelOpen() && !coop.isOpen && $('fin').classList.contains('hidden')) { frame(dt); autoQuality(dt); scene.fog.color.lerp(new THREE.Color(FOG[zoneAt(P.pos.z)]), Math.min(1, dt * 1.5)); }
+  const real = (now - last) / 1000; let dt = Math.min(.15, real); last = now;
+  if (!panelOpen() && !coop.isOpen && $('fin').classList.contains('hidden')) { for (; dt > .05; dt -= .05) frame(.05, false); frame(dt); autoQuality(real); scene.fog.color.lerp(new THREE.Color(FOG[zoneAt(P.pos.z)]), Math.min(1, dt * 1.5)); }
   requestAnimationFrame(loop);
 }
 setInterval(() => S && save(), 5000);
+// prepara todos los materiales antes de jugar: si no, la primera vez que aparece cada cosa hay un tirón
+{ const off = []; for (const root of [scene, view]) root.traverse(o => { if (!o.visible) { off.push(o); o.visible = true; } }); renderer.compile(scene, camera); renderer.compile(view, viewCam);
+  for (const m of [oliveMat, oliveFar]) { for (const t of W.trees) t.mesh.material = m; renderer.compile(scene, camera); } for (const o of off) o.visible = false; lod(); }
 requestAnimationFrame(loop);
 
 // para probar desde la consola
