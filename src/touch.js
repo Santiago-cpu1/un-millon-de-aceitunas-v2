@@ -1,4 +1,6 @@
 // Móvil: joystick a la izquierda, se mira arrastrando el resto de la pantalla y botones a la derecha.
+import { ICON } from './uiicons.js';
+
 export const TOUCH = matchMedia('(pointer: coarse)').matches || location.search.includes('movil');
 
 export function setupTouch({ P, keys, look, hold, use, next, panel, crouch, playing }) {
@@ -8,7 +10,8 @@ export function setupTouch({ P, keys, look, hold, use, next, panel, crouch, play
   addEventListener('resize', fit); fit();
   const el = (id, html, parent = body) => { const e = document.createElement('div'); e.id = id; e.innerHTML = html; parent.appendChild(e); return e; };
   const pad = el('t-pad', ''), stick = el('t-stick', '<i></i>', pad), knob = stick.firstChild, ui = el('t-ui', '');
-  const coger = el('t-coger', 'Coger', ui), usar = el('t-usar', 'Usar', ui), herr = el('t-herr', 'Cambiar', ui), mej = el('t-mej', 'Mejoras', ui), aga = el('t-aga', 'Agacharse', ui);
+  const coger = el('t-coger', ICON.coger, ui), usar = el('t-usar', ICON.usar, ui), herr = el('t-herr', ICON.cambiar, ui), mej = el('t-mej', ICON.mejoras, ui), aga = el('t-aga', ICON.agacharse, ui);
+  for (const [e, n] of [[coger, 'Coger'], [usar, 'Usar'], [herr, 'Cambiar herramienta'], [mej, 'Mejoras'], [aga, 'Agacharse']]) { e.setAttribute('role', 'button'); e.setAttribute('aria-label', n); }
   el('t-girar', '<b>Gira el móvil</b><span>Se juega en horizontal</span>');
   let action = null;
   const R = 52, move = (x, y) => { P.jx = x; P.jf = -y; knob.style.transform = `translate(${x * R}px,${y * R}px)`; };
@@ -31,10 +34,9 @@ export function setupTouch({ P, keys, look, hold, use, next, panel, crouch, play
   addEventListener('pointermove', drag); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   const tap = (e, f) => e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); f(); });
   tap(usar, () => action && use(action)); tap(herr, next); tap(mej, panel); tap(aga, () => aga.classList.toggle('on', crouch()));
-  document.getElementById('hint').addEventListener('click', () => action && use(action));
-  document.querySelector('#panel .foot span').innerHTML = '<button id="t-atras">Atrás</button>';
+  document.querySelector('#panel .foot span').innerHTML = '<button id="t-atras" class="madera">Atrás</button>';
   document.getElementById('t-atras').onclick = panel;
-  document.querySelector('#start p').innerHTML = 'Izquierda: moverte (empuja más para correr)<br>Arrastra para mirar · «Coger» para recoger y varear';
+  document.querySelector('#start p').innerHTML = 'Izquierda: moverte (empuja más para correr)<br>Arrastra para mirar · la mano verde recoge y varea';
   addEventListener('contextmenu', e => e.preventDefault());
   return {
     state(on, c) { // qué se ve y qué hace «Usar»

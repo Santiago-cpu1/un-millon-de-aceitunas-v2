@@ -1,4 +1,5 @@
 import { TOUCH, setupTouch } from './touch.js';
+import { ICON } from './uiicons.js';
 import * as THREE from 'three';
 import { TOOLS, UPGRADES, PARCELS, FARDO_MAX, capacity, robotCap, trailerCap } from './data.js';
 import { buildWorld, rand } from './world.js';
@@ -544,7 +545,7 @@ function hud() {
   $('gBar').style.width = `${Math.min(100, S.taken[p] / need * 100)}%`;
   $('gPay').textContent = `Pago x${PARCELS[p].value}`; $('gGoal').textContent = `Juego ${percent()} %`;
   const got = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0);
-  const pk = `<span>Secretos ${got}/5</span>` + (S.hasKey ? '<span>Llave de la finca</span>' : '') + (S.eggs.llave && !S.eggs.arca ? '<span>Llave antigua</span>' : '') + (S.gold ? '<span><i></i>Aceituna de oro</span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
+  const pk = `<span title="Secretos">${ICON.secreto}${got}/5</span>` + (S.hasKey ? `<span title="Llave de la finca">${ICON.llave}</span>` : '') + (S.eggs.llave && !S.eggs.arca ? `<span title="Llave antigua">${ICON.llave}?</span>` : '') + (S.gold ? '<span title="Aceituna de oro"><i></i></span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
   const live = performance.now() / 1000 - streak.t < 1.6 && streak.n >= 3; $('streak').textContent = `Racha ×${streak.n}`; $('streak').classList.toggle('hidden', !live);
   const html = P.driving ? '' : slots().map(id => `<div class="${id === S.tool ? 'on' : ''}">${icon(id)}</div>`).join('');
   if ($('tools').dataset.h !== html) { $('tools').innerHTML = html; $('tools').dataset.h = html; };
@@ -593,7 +594,8 @@ $('fumar').onclick = () => { if (P.driving || !$('start').classList.contains('hi
 $('finGo').onclick = () => { $('fin').classList.add('hidden'); lock(); };
 // música: suena al empezar y se recuerda si la quitas
 let music = null, wantMusic = localStorage.getItem('aceitunas-musica') !== 'no';
-const musicLabel = () => $('musica').querySelector('span').textContent = wantMusic ? 'Música' : 'Sin música';
+$('musica').insertAdjacentHTML('beforeend', ICON.musica); $('fumar').insertAdjacentHTML('beforeend', ICON.fumar);
+const musicLabel = () => $('musica').classList.toggle('off', !wantMusic);
 function toggleMusic() { wantMusic = !wantMusic; localStorage.setItem('aceitunas-musica', wantMusic ? 'si' : 'no'); music?.set(wantMusic); musicLabel(); }
 musicLabel(); $('musica').onclick = () => { toggleMusic(); if ($('start').classList.contains('hidden')) lock(); };
 $('play').onclick = () => { touch?.full(); audio ??= new AudioContext(); music ??= createMusic(audio); music.set(wantMusic); $('start').classList.add('hidden'); lock(); };
@@ -668,7 +670,7 @@ function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segun
   runBots(dt); PH.step(dt); runOlives(dt); outline(); runFlyers(dt); W.update(dt, P.pos);
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
-  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); for (const g of PAISANOS) g.visible = Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) < 16; const c = lastCtx = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : S.keyReady ? 'La llave está en la cajita, al lado del remolque' : S.hasKey ? 'Con la llave, abre la cancela del final de la finca' : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; if (TOUCH) $('hint').textContent = $('hint').textContent.replace(/^E: /, 'Usar: ').replace('mantén clic', 'mantén «Coger»'); }
+  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); for (const g of PAISANOS) g.visible = Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) < 16; const c = lastCtx = context(); $('hint').textContent = TOUCH ? '' : !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c?.text.startsWith('E:') ? c.text : ''; }
   if (!paint) return;
   if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
   renderer.clear(); renderer.render(scene, camera); if (!P.driving && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
