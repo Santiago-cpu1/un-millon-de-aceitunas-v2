@@ -141,3 +141,6 @@ body{font-weight:700;text-rendering:optimizeLegibility;-webkit-font-smoothing:an
 .touch #bl{z-index:6}
 .touch #t-menu{width:max-content}.touch #t-menu>*{flex:none}
 .touch #t-menu #pocket span{height:48px;min-height:0;padding:0 14px 0 10px;border-radius:99px;font-size:15px}
+/* avisos: letra clara y fina sobre madera oscura, sin contorno (en el móvil se comía las letras) */
+#toast{-webkit-text-stroke:0;color:#fff;font-weight:600;font-size:26px;letter-spacing:.03em;line-height:1.35;text-shadow:0 1px 2px #000c;background:linear-gradient(#6b3e19,#4f2c10);border:3px solid #e0a456;border-radius:16px;padding:10px 22px;box-shadow:0 6px 14px #0007;width:max-content;max-width:min(560px,70vw);white-space:normal;text-align:center}
+.touch #toast{font-size:20px;top:26%}
