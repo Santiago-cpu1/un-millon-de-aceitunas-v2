@@ -5,6 +5,7 @@ import { toolModel, robotModel, tractorModel, trailerModel, paint } from './mode
 import { createPhysics } from './physics.js';
 import { icon, ICONS } from './icons.js';
 import { createCoop } from './coop.js';
+import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
 
 const $ = id => document.getElementById(id);
@@ -153,6 +154,7 @@ const stat = () => {
 const bagCap = () => capacity(S.lvl.cap);
 
 let hand = new THREE.Group(); view.add(hand);
+const rato = createBreak(view, { beep:(...a) => beep(...a), toast:(...a) => toast(...a) });
 function equip(id) {
   if (!S.owned.includes(id)) return;
   S.tool = id; view.remove(hand);
@@ -242,6 +244,7 @@ function context() {
     return S.bag ? { text:`E: echar ${S.bag} ${S.bag === 1 ? 'aceituna' : 'aceitunas'} al remolque`, run:() => { pour(P.pos.clone().setY(P.pos.y - .4), S.bag); sell(S.bag, S.bagValue); S.bag = 0; S.bagValue = 0; } }
                  : { text:'El remolque. Echa aquí las aceitunas y te las pagan.' };
   { const v = new THREE.Vector3(), near = (o, r, y = .2) => { const f = facing(v.set(o.x, y, o.z)); return f.d < r && f.dot > .86 || Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < Math.min(1.2, r * .5); };
+    if (!rato.hint() && near(BAG, 2.4, .65)) { const tramo = `${S.season}-${S.parcel}`; return S.lunch === tramo ? { text:'Ya has almorzado en este tramo' } : { text:'E: almorzar', run:() => rato.lunch(() => { S.lunch = tramo; save(); }) }; } // una vez por tramo
     if (near({ x:6, z:14.9 }, 3.4, 1.2)) return { text:'E: jugar en la Cooperativa', run:() => openCoop(() => coop.slot()) };
     if (E.gold.visible && near(E.gold.position, 3.2)) return { text:'E: ¡una aceituna de oro!', run:takeGold };
     const st = E.stones.find(q => !q.away); if (st && near({ x:st.from[0] * .5 - 8.1, z:st.from[2] }, 1.9)) return { text:'E: apartar la piedra', run:moveStone };
@@ -352,7 +355,7 @@ function tractorFits(p, yaw, tyaw) {
   const [ax, az] = center(p, yaw, .5), h = hitch(p, yaw), [bx, bz] = center({ x:h[0], z:h[1] }, tyaw, -2), own = [T.a.col.handle, T.b.col.handle, P.a.col.handle];
   return PH.fits(ax, .8, az, yaw, .92, .6, 1.5, own) && PH.fits(bx, .8, bz, tyaw, 1.02, .5, 1.05, own);
 }
-function mount() { crouch(false); P.driving = true; P.yaw = T.yaw + Math.PI; P.pitch = -.2; P.a.enable(false); hand.visible = false; }
+function mount() { crouch(false); rato.stop(); P.driving = true; P.yaw = T.yaw + Math.PI; P.pitch = -.2; P.a.enable(false); hand.visible = false; }
 function dismount() {
   for (const [k, back] of [[1.7, 0], [-1.7, 0], [1.7, 1.5], [-1.7, 1.5]]) {
     const x = T.g.position.x + Math.cos(T.yaw) * k + Math.sin(T.yaw) * back, z = T.g.position.z - Math.sin(T.yaw) * k + Math.cos(T.yaw) * back;
@@ -515,6 +518,7 @@ $('reset').onclick = () => {
 };
 
 // ---------- controles ----------
+$('fumar').onclick = () => { if (P.driving || !$('start').classList.contains('hidden')) return; rato.smoke(); lock(); };
 $('finGo').onclick = () => { $('fin').classList.add('hidden'); lock(); };
 $('play').onclick = () => { audio ??= new AudioContext(); $('start').classList.add('hidden'); lock(); };
 $('c').onclick = () => { if (!playing() && !panelOpen() && !coop.isOpen) lock(); };
@@ -529,6 +533,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab') { e.preventDefault(); if (coop.isOpen) coop.close(); else if ($('start').classList.contains('hidden')) togglePanel(); }
   if (e.code === 'Escape' && panelOpen()) $('panel').classList.add('hidden');
   if (e.code === 'KeyE' && !e.repeat && playing()) { context()?.run?.(); save(); }
+  if (e.code === 'KeyF' && !e.repeat && playing() && !P.driving) rato.smoke();
   const id = slots()[+e.key - 1]; if (id && playing() && !P.driving) equip(id);
 });
 addEventListener('wheel', e => { if (!playing() || P.driving) return; const l = slots(), i = Math.max(0, l.indexOf(S.tool)); equip(l[(i + (e.deltaY > 0 ? 1 : l.length - 1)) % l.length]); });
@@ -566,19 +571,20 @@ function frame(dt) {
     camera.position.copy(P.pos); camera.position.y += Math.sin(P.bob * 2) * .022 * Math.min(1, moving);
   }
   camera.rotation.set(P.pitch, P.yaw, 0); camera.updateMatrixWorld();
-  P.cool -= dt; const using = mouse && !P.driving; if (using && P.cool <= 0) useTool();
+  P.cool -= dt; const using = mouse && !P.driving && !rato.mode; if (using && P.cool <= 0) useTool();
   P.swing = Math.max(0, P.swing - dt * 4.5);
   const [x, y, z, rx, rz] = hand.userData.rest, k = Math.sin(P.swing * Math.PI), buzz = using && ['vareador', 'aspiradora', 'vibrador'].includes(S.tool) ? Math.sin(performance.now() / 9) * .006 : 0;
   const bx = Math.cos(P.bob) * .008, by = Math.sin(P.bob * 2) * .008, sweep = S.tool === 'rastrillo' || S.tool === 'rulo', whip = S.tool === 'vara';
   hand.position.set(x + bx + buzz, y + by - (sweep ? k * .1 : 0), z + (sweep ? k * .16 : 0)); hand.rotation.set(rx - (whip ? k * .42 : sweep ? k * .12 : 0) + buzz, 0, rz + (whip ? k * .22 : 0));
   hand.traverse(o => { if (o.name === 'dedo' && using) o.rotation.z = Math.sign(o.rotation.z) * (.38 + Math.sin(performance.now() / 28) * .22); if (o.name === 'rueda' && P.swing) o.rotation.x -= dt * 14; });
+  rato.update(dt); hand.visible = !P.driving && !rato.mode;
   runBots(dt); PH.step(dt); runOlives(dt); runFlyers(dt); W.update(dt, P.pos);
   pile.count = Math.round(520 * Math.min(1, S.sold / 2600));
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
-  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
+  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
   if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
-  renderer.clear(); renderer.render(scene, camera); if (!P.driving && S.tool !== 'manos') { renderer.clearDepth(); renderer.render(view, viewCam); }
+  renderer.clear(); renderer.render(scene, camera); if (!P.driving && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
 }
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -590,4 +596,4 @@ requestAnimationFrame(loop);
 
 // para probar desde la consola
 $('play').disabled = false; $('play').textContent = 'Jugar';
-window.__game = { collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, beams, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
+window.__game = { rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, beams, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };

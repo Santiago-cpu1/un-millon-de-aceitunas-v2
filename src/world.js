@@ -3,6 +3,7 @@ import { PARCELS, TOOLS } from './data.js';
 import { sprig, noise } from './textures.js';
 import { tex, paint, textured, METAL, DARK, WOOD, rbox, rod, lathe, tube, rockGeo, oliveTree, leafMaterial, toolModel, crate, wind, mergeStatic, wheel } from './models.js';
 import { addHut, buildEggs } from './eggs.js';
+import { buildBag } from './break.js';
 
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const rnd = mulberry(7);
@@ -156,6 +157,7 @@ export function buildWorld(scene, renderer) {
   { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 176; const g = cv.getContext('2d'); g.fillStyle = '#e0b04a'; g.fillRect(0, 0, 1024, 176); g.fillStyle = '#fbf6ea'; g.fillRect(12, 12, 1000, 152); g.strokeStyle = '#1d6fa8'; g.lineWidth = 8; g.strokeRect(26, 26, 972, 124); g.fillStyle = '#1d5f96'; g.font = '900 104px Nunito, Trebuchet MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('COOPERATIVA', 512, 94, 920); g.strokeStyle = '#0002'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(i * 171, 0); g.lineTo(i * 171, 176); g.stroke(); }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(3.3, .567), new THREE.MeshStandardMaterial({ map:t, roughness:.3 })); m.rotation.y = Math.PI; m.position.set(6, 2.64, 14.93); scene.add(m);
     const p = sign(['Tragaperras', 'pasa'], .78, '#c9341f'); p.rotation.y = Math.PI; p.position.set(4.95, 1.35, 14.92); scene.add(p); }
+  buildBag(scene, solid);
   mergeStatic(scene, new Set([terrain, grass, sun, sun.target, ...trees.flatMap(t => [t.group, t.net]), ...stands.flatMap(s => [s.model, s.tag]), ...gates.flatMap(g => [...g.leafs, g.chain])]));
   const eggs = buildEggs(scene, { solid, clay, bush, gerM });
   return { setGrass(n) { gg.instanceCount = n; }, colliders, trunks, trees, gates, stands, dump, sun, eggs,

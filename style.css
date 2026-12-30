@@ -52,3 +52,5 @@ h1{line-height:.9;font-weight:900;filter:drop-shadow(0 5px 0 #0004)}h1 span,h1 e
 #streak{top:62px;right:16px;background:#f28a1e;color:#fff;border-radius:99px;padding:5px 14px;font-weight:900;font-size:16px;box-shadow:0 2px 8px #0003}
 
 #fin{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1a130acc}#fin .box{text-align:center;width:420px}#fin h2{font-size:30px;margin-bottom:12px}#fin p{font-size:17px;margin:6px 0}#finGo{margin-top:16px;background:#f28a1e;color:#fff;font-weight:900;font-size:19px;border-radius:12px;padding:10px 34px}
+
+#fumar{border:0;font-family:inherit;color:inherit;cursor:pointer;pointer-events:auto;background:#fffdf5f2;box-shadow:0 2px 8px #0003;border-radius:99px;padding:5px 12px;font-size:13px;font-weight:800}#fumar b{background:#4b3820;color:#fff;border-radius:5px;padding:0 6px;margin-right:4px}
