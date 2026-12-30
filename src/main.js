@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TOOLS, UPGRADES, PARCELS, UNLOCK_AT, capacity, robotCap, trailerCap } from './data.js';
+import { TOOLS, UPGRADES, PARCELS, UNLOCK_AT, SEASONS, FARDO_MAX, capacity, robotCap, trailerCap } from './data.js';
 import { buildWorld, rand } from './world.js';
 import { toolModel, robotModel, tractorModel, trailerModel, paint } from './models.js';
 import { createPhysics } from './physics.js';
@@ -12,7 +12,7 @@ const SAVE = 'aceitunas-v1';
 
 // ---------- estado ----------
 const fresh = () => ({ money:0, lvl:Object.fromEntries(UPGRADES.map(u => [u.id, 0])), owned:['manos'], tool:'manos',
-  bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), season:1, eggs:{}, sold:0, gold:0, goldTrees:null });
+  bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), season:1, tanda:0, time:0, total:0, done:false, eggs:{}, sold:0, gold:0, goldTrees:null });
 let S = fresh();
 try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s) S = { ...S, ...s, lvl:{ ...S.lvl, ...s.lvl } }; } catch {}
 if (S.riding) { S.money += Math.round(S.riding * (1 + .2 * S.lvl.value)); S.riding = 0; } // lo que llevaban tractor y robots al cerrar, ya cobrado
@@ -79,7 +79,7 @@ spawnOlives();
 const zoneAt = z => z > PARCELS[0].z1 ? 0 : z > PARCELS[1].z1 ? 1 : 2;
 const SLOW = [1, .8, .66], ZONE_TXT = ['', 'Barro: andas y trabajas más despacio', 'Frío: el cuerpo tarda en responder'], FOG = [0xb4dcf0, 0xc9b98f, 0xd9e8f4];
 const worth = o => PARCELS[o.parcel].value * S.season;
-function take(o) { if (o.body) { PH.remove(o.body); o.body = null; } o.state = GONE; falling.delete(o); draw(o); S.taken[o.parcel]++; return worth(o); }
+function take(o) { if (o.body) { PH.remove(o.body); o.body = null; } o.state = GONE; falling.delete(o); draw(o); S.taken[o.parcel]++; S.total++; return worth(o); }
 const MAX_LIVE = 240;
 function wake(o, vx, vy, vz) { o.state = FALLING; o.age = 0; o.body = PH.olive(o, vx, vy, vz); falling.add(o); }
 function knock(o) { if (o.queued) return; o.queued = true; queue.push(o); }
@@ -267,7 +267,7 @@ function context() {
     const tree = nearTrees(P.pos.x, P.pos.z, 3.6)[0];
     if (tree) {
       const list = tree.olives.filter(o => o.state === GROUND && Math.hypot(o.x - tree.x, o.z - tree.z) < 2.75);
-      if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${list.length})`, run:() => { if (!collect(list)) fullWarn(); } };
+      if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${Math.min(list.length, FARDO_MAX)})`, run:() => { if (!collect(list.slice(0, FARDO_MAX))) fullWarn(); } };
     }
   }
   return null;
@@ -306,7 +306,7 @@ function runBots(dt) {
         if (b.target) {
           if (steer(b, b.target.x, b.target.z, dt, .8) && (b.t += dt) > .4) {
             b.t = 0;
-            for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(10, cap - b.load))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
+            for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(6, cap - b.load))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
           }
           continue;
         }
@@ -316,7 +316,7 @@ function runBots(dt) {
       const t = b.target?.olives.some(o => o.state === BRANCH) ? b.target
         : (b.target = W.trees.filter(t => t.parcel <= S.parcel && !bots.some(x => x !== b && x.target === t) && t.olives.some(o => o.state === BRANCH))
           .sort((a, c) => dist(a, b.g.position) - dist(c, b.g.position))[0]);
-      if (t && steer(b, t.x + 1.1, t.z + 1.1, dt, .35) && (b.t += dt) > .7 / (1 + .2 * S.lvl.rVel)) {
+      if (t && steer(b, t.x + 1.1, t.z + 1.1, dt, .35) && (b.t += dt) > 1.08 / (1 + .2 * S.lvl.rVel)) {
         b.t = 0; t.olives.filter(o => o.state === BRANCH).slice(0, 4).forEach(knock); if (b.arm) b.arm.rotation.z = rand(-.25, .25);
       }
     }
@@ -373,7 +373,7 @@ function drive(dt) {
   placeTractor(); for (const w of [...T.g.userData.wheels, ...T.trailer.userData.wheels]) w.rotation.x += T.speed * dt / .5; T.g.getObjectByName('cepillo').rotation.x += T.speed * dt * 4; T.g.getObjectByName('volante').rotation.z = turn * .5;
   const cap = trailerCap(S.lvl.trCap), [fx, fz] = center(p, T.yaw, 1.7);
   if (Math.abs(T.speed) > .4 && T.load < cap) {
-    const list = groundNear(fx, fz, 1 + S.lvl.trWidth * .25, Math.min(16, cap - T.load)), to = new THREE.Vector3(T.trailer.position.x - Math.sin(T.tyaw) * 2, 1.2, T.trailer.position.z - Math.cos(T.tyaw) * 2);
+    const list = groundNear(fx, fz, .75 + S.lvl.trWidth * .18, Math.min(16, cap - T.load)), to = new THREE.Vector3(T.trailer.position.x - Math.sin(T.tyaw) * 2, 1.2, T.trailer.position.z - Math.cos(T.tyaw) * 2);
     list.forEach((o, i) => { if (i < 6) fly(new THREE.Vector3(o.x, o.y, o.z), to, .55, 1.5); T.value += take(o); T.load++; }); if (list.length && Math.random() < .2) beep(120, .08, 'sawtooth', .04);
   } else kick(fx, fz, 1, Math.sin(T.yaw) * T.speed, Math.cos(T.yaw) * T.speed, 8);
   camera.position.set(p.x - Math.sin(T.yaw) * .5, 2.02, p.z - Math.cos(T.yaw) * .5); P.pos.copy(camera.position);
@@ -435,13 +435,24 @@ function openGates() {
 function progress() {
   const p = S.parcel, need = Math.floor(total(p) * UNLOCK_AT);
   if (S.taken[p] < need) return;
+  if (S.tanda + 1 < PARCELS[p].tandas) { // el olivar vuelve a cargar: otra cosecha en la misma parcela
+    S.tanda++; S.taken[p] = 0; spawnOlives(); toast(`¡Cosecha ${S.tanda + 1} de ${PARCELS[p].tandas} en ${PARCELS[p].name}!`, 3); beep(660, .25); save(); return;
+  }
+  S.tanda = 0;
   if (p < PARCELS.length - 1) {
     S.parcel++; openGates(); toast(`¡Abierta la parcela ${PARCELS[S.parcel].name}! Paga x${PARCELS[S.parcel].value}`, 3.5);
   } else {
+    const secretos = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (['oro0', 'oro1', 'oro2'].some(k => S.eggs[k]) ? 1 : 0); // antes de borrarlos
     S.season++; S.parcel = 0; S.eggs = {}; newSeason(); S.taken = PARCELS.map(() => 0); spawnOlives(); openGates(); if (P.driving) dismount(); P.teleport(0, 11);
     toast(`Campaña ${S.season}: cosecha nueva, paga x${S.season}`, 4);
+    if (S.season > SEASONS && !S.done) ending(secretos);
   }
   beep(523, .2); setTimeout(() => beep(784, .4), 180); save();
+}
+function ending(secretos) {
+  S.done = true; mouse = false; document.exitPointerLock(); const m = Math.round(S.time / 60);
+  $('finData').innerHTML = `<p>Tiempo <b>${Math.floor(m / 60)} h ${m % 60} min</b></p><p>Aceitunas <b>${S.total.toLocaleString('es-ES')}</b></p><p>Secretos de la última campaña <b>${secretos}/5</b></p>`;
+  $('fin').classList.remove('hidden');
 }
 function refreshStands() {
   for (const s of W.stands) { const has = S.owned.includes(s.id); s.model.visible = !has; s.tag.visible = !has; }
@@ -454,10 +465,10 @@ function hud() {
   const cap = P.driving ? trailerCap(S.lvl.trCap) : bagCap(), n = P.driving ? T.load : S.bag;
   $('bagVal').textContent = `${n}/${cap}`; $('bag').classList.toggle('full', n >= cap);
   const p = S.parcel, need = Math.floor(total(p) * UNLOCK_AT);
-  $('gTitle').textContent = PARCELS[p].name;
+  $('gTitle').textContent = `${PARCELS[p].name} · cosecha ${S.tanda + 1}/${PARCELS[p].tandas}`;
   $('gText').textContent = `${Math.min(S.taken[p], need).toLocaleString('es-ES')} / ${need.toLocaleString('es-ES')}`;
   $('gBar').style.width = `${Math.min(100, S.taken[p] / need * 100)}%`;
-  $('gPay').textContent = `Pago x${PARCELS[p].value * S.season}`; $('gGoal').textContent = p < PARCELS.length - 1 ? `Abre: ${PARCELS[p + 1].name}` : 'Nueva campaña';
+  $('gPay').textContent = `Pago x${PARCELS[p].value * S.season}`; $('gGoal').textContent = (S.season > SEASONS ? 'Libre · ' : `Campaña ${S.season}/${SEASONS} · `) + (p < PARCELS.length - 1 ? PARCELS[p + 1].name : 'Fin');
   const got = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (['oro0', 'oro1', 'oro2'].some(k => S.eggs[k]) ? 1 : 0);
   const pk = `<span>Secretos ${got}/5</span>` + (S.eggs.llave && !S.eggs.arca ? '<span>Llave antigua</span>' : '') + (S.gold ? '<span><i></i>Aceituna de oro</span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
   const live = performance.now() / 1000 - streak.t < 1.6 && streak.n >= 3; $('streak').textContent = `Racha ×${streak.n}`; $('streak').classList.toggle('hidden', !live);
@@ -503,6 +514,7 @@ $('reset').onclick = () => {
 };
 
 // ---------- controles ----------
+$('finGo').onclick = () => { $('fin').classList.add('hidden'); lock(); };
 $('play').onclick = () => { audio ??= new AudioContext(); $('start').classList.add('hidden'); lock(); };
 $('c').onclick = () => { if (!playing() && !panelOpen() && !coop.isOpen) lock(); };
 addEventListener('mousemove', e => {
@@ -539,6 +551,7 @@ setQuality(2);
 function lod() { for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < 60; } }
 lod();
 function frame(dt) {
+  if ($('start').classList.contains('hidden')) S.time += dt;
   let moving = 0; runEggs(dt); if (!P.driving) crouch(!!keys.KeyC);
   if (P.driving) drive(dt);
   else {
@@ -568,7 +581,7 @@ function frame(dt) {
 }
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (!panelOpen() && !coop.isOpen) { frame(dt); autoQuality(dt); scene.fog.color.lerp(new THREE.Color(FOG[zoneAt(P.pos.z)]), Math.min(1, dt * 1.5)); }
+  if (!panelOpen() && !coop.isOpen && $('fin').classList.contains('hidden')) { frame(dt); autoQuality(dt); scene.fog.color.lerp(new THREE.Color(FOG[zoneAt(P.pos.z)]), Math.min(1, dt * 1.5)); }
   requestAnimationFrame(loop);
 }
 setInterval(() => S && save(), 5000);

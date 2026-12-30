@@ -50,3 +50,5 @@ h1{line-height:.9;font-weight:900;filter:drop-shadow(0 5px 0 #0004)}h1 span,h1 e
 .goldcard{width:460px;text-align:center;border:4px solid #e0a320}.goldpic svg{width:120px;height:120px;filter:drop-shadow(0 0 22px #ffc52e)}.goldcard h2{font-size:32px;margin:4px 0 8px}.goldcard p{font-size:15px;margin-bottom:18px}.two{display:flex;gap:10px}.two .go{flex:1;background:#6d9a22;color:#fff;font-weight:900;font-size:18px;border-radius:12px;padding:11px 8px}.two .alt{background:#e2323a}.two small{display:block;font-size:14px;opacity:.92}
 
 #streak{top:62px;right:16px;background:#f28a1e;color:#fff;border-radius:99px;padding:5px 14px;font-weight:900;font-size:16px;box-shadow:0 2px 8px #0003}
+
+#fin{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1a130acc}#fin .box{text-align:center;width:420px}#fin h2{font-size:30px;margin-bottom:12px}#fin p{font-size:17px;margin:6px 0}#finGo{margin-top:16px;background:#f28a1e;color:#fff;font-weight:900;font-size:19px;border-radius:12px;padding:10px 34px}
