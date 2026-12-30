@@ -5,6 +5,7 @@ import { toolModel, robotModel, tractorModel, trailerModel, paint } from './mode
 import { createPhysics } from './physics.js';
 import { icon, ICONS } from './icons.js';
 import { createCoop } from './coop.js';
+import { createMusic } from './music.js';
 import { SLOT } from './room.js';
 import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
@@ -37,7 +38,9 @@ addEventListener('resize', resize); resize();
 const PH = await createPhysics(W);
 
 // ---------- aceitunas: una malla por olivo, con versión sencilla de lejos ----------
-const PER_GROUND = 230, PER_BRANCH = 190, PER = PER_GROUND + PER_BRANCH;
+const PER_GROUND = 420, PER_BRANCH = 190, PER = PER_GROUND + PER_BRANCH;
+// partidas guardadas con otra cantidad por olivo: se conserva el avance en proporción
+if (S.per !== PER) { S.taken = S.taken.map(n => Math.floor(n * PER / (S.per || 420))); S.per = PER; }
 const NEAR = new THREE.SphereGeometry(.05, 10, 7).scale(1, 1.32, 1), FAR = new THREE.IcosahedronGeometry(.055, 0).scale(1, 1.3, 1);
 const oliveMat = new THREE.MeshStandardMaterial({ roughness:.24 });
 const oliveFar = new THREE.MeshLambertMaterial();
@@ -437,16 +440,18 @@ function runEggs(dt) {
   const gt = goldTree(), tw = (performance.now() / 1000) % 3.4; E.glint.visible = !!gt && !E.gold.visible && tw < .7; if (E.glint.visible) { const a = Math.atan2(P.pos.z - gt.z, P.pos.x - gt.x) + .35; E.glint.position.set(gt.x + Math.cos(a) * 2.2, 2.75, gt.z + Math.sin(a) * 2.2); E.glint.scale.setScalar(.5 * Math.sin(tw / .7 * Math.PI)); E.glint.material.rotation = tw * 1.5; }
 }
 // cuando quedan pocas, un haz de luz señala dónde están
-// las últimas 50 llevan un borde dorado que se ve aunque estén entre las hojas
-const rimTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (const [w, col] of [[22, '#6b4300'], [14, '#ffc21f'], [4, '#fff1a8']]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.arc(64, 64, 49, 0, 6.29); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-const rimMat = new THREE.SpriteMaterial({ map:rimTex, depthTest:false, depthWrite:false, toneMapped:false, fog:false });
-const rims = Array.from({ length:50 }, () => { const m = new THREE.Sprite(rimMat); m.visible = false; m.renderOrder = 10; scene.add(m); return m; });
-let last20 = [];
+// las últimas 200 se iluminan con un aro dorado que se ve aunque estén entre las hojas; todas en un solo dibujado
+const LAST = 200;
+const rimTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const glow = g.createRadialGradient(64, 64, 20, 64, 64, 64); glow.addColorStop(0, 'rgba(255,214,70,.45)'); glow.addColorStop(1, 'rgba(255,190,30,0)'); g.fillStyle = glow; g.fillRect(0, 0, 128, 128); for (const [w, col] of [[22, '#6b4300'], [14, '#ffc21f'], [4, '#fff1a8']]) { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.arc(64, 64, 40, 0, 6.29); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const rimMat = new THREE.PointsMaterial({ map:rimTex, size:20, sizeAttenuation:false, transparent:true, depthTest:false, depthWrite:false, toneMapped:false, fog:false });
+rimMat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * clamp(5. / -mvPosition.z, 1., 3.);'); }; // de cerca el aro rodea la aceituna
+const rims = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(LAST * 3), 3)), rimMat); rims.frustumCulled = false; rims.renderOrder = 10; rims.geometry.setDrawRange(0, 0); scene.add(rims);
+let pending = [];
 function outline() {
-  rims.forEach((m, i) => { const o = last20[i]; m.visible = !!o && o.state !== GONE; if (!m.visible) return; m.position.set(o.x, o.y, o.z);
-    m.scale.setScalar(Math.max(.19 * o.size, m.position.distanceTo(camera.position) * .024)); }); // de lejos el aro crece para que se siga viendo
+  const a = rims.geometry.attributes.position; let n = 0; for (const o of pending) if (o.state !== GONE) a.setXYZ(n++, o.x, o.y, o.z);
+  rims.geometry.setDrawRange(0, n); a.needsUpdate = true;
 }
-function pointLast() { last20 = total(S.parcel) - S.taken[S.parcel] <= 50 ? W.trees.filter(t => t.parcel === S.parcel).flatMap(t => t.olives.filter(o => o.state !== GONE)).slice(0, 50) : []; }
+function pointLast() { pending = total(S.parcel) - S.taken[S.parcel] <= LAST ? W.trees.filter(t => t.parcel === S.parcel).flatMap(t => t.olives.filter(o => o.state !== GONE)).slice(0, LAST) : []; }
 
 // ---------- progreso ----------
 const total = p => W.trees.filter(t => t.parcel === p).length * (PER_GROUND + PER_BRANCH);
@@ -483,7 +488,7 @@ function applyUpgrades() { W.trees.forEach(t => t.net.visible = !!S.lvl.fardos);
 
 // ---------- HUD ----------
 // el marcador sigue el tiempo, no las aceitunas: las primeras cosechas cuestan mucho más que las últimas
-const MAPA = [[0,0],[.001,.02],[.005,.05],[.014,.1],[.026,.15],[.04,.2],[.07,.3],[.107,.4],[.146,.5],[.211,.6],[.375,.7],[.451,.75],[.566,.8],[.786,.9],[.92,.95],[1,1]];
+const MAPA = [[0,0],[.001,.02],[.005,.05],[.013,.1],[.026,.15],[.04,.2],[.076,.3],[.112,.4],[.15,.5],[.213,.6],[.374,.7],[.448,.75],[.565,.8],[.782,.9],[.92,.95],[1,1]];
 function percent() {
   const per = PARCELS.reduce((n, q) => n + q.tandas, 0), done = (S.season - 1) * per + PARCELS.slice(0, S.parcel).reduce((n, q) => n + q.tandas, 0) + S.tanda + S.taken[S.parcel] / total(S.parcel);
   const h = Math.min(1, done / (per * SEASONS)), i = Math.max(1, MAPA.findIndex(m => m[0] >= h)), [a, x] = MAPA[i - 1], [b, y] = MAPA[i];
@@ -546,7 +551,12 @@ $('reset').onclick = () => {
 // ---------- controles ----------
 $('fumar').onclick = () => { if (P.driving || !$('start').classList.contains('hidden')) return; rato.smoke(); lock(); };
 $('finGo').onclick = () => { $('fin').classList.add('hidden'); lock(); };
-$('play').onclick = () => { audio ??= new AudioContext(); $('start').classList.add('hidden'); lock(); };
+// música: suena al empezar y se recuerda si la quitas
+let music = null, wantMusic = localStorage.getItem('aceitunas-musica') !== 'no';
+const musicLabel = () => $('musica').querySelector('span').textContent = wantMusic ? 'Música' : 'Sin música';
+function toggleMusic() { wantMusic = !wantMusic; localStorage.setItem('aceitunas-musica', wantMusic ? 'si' : 'no'); music?.set(wantMusic); musicLabel(); }
+musicLabel(); $('musica').onclick = () => { toggleMusic(); if ($('start').classList.contains('hidden')) lock(); };
+$('play').onclick = () => { audio ??= new AudioContext(); music ??= createMusic(audio); music.set(wantMusic); $('start').classList.add('hidden'); lock(); };
 $('c').onclick = () => { if (!playing() && !panelOpen() && !coop.isOpen) lock(); };
 addEventListener('mousemove', e => {
   if (!playing()) return;
@@ -559,6 +569,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab') { e.preventDefault(); if (coop.isOpen) coop.close(); else if ($('start').classList.contains('hidden')) togglePanel(); }
   if (e.code === 'Escape' && panelOpen()) $('panel').classList.add('hidden');
   if (e.code === 'KeyE' && !e.repeat && playing()) { context()?.run?.(); save(); }
+  if (e.code === 'KeyM' && !e.repeat) toggleMusic();
   if (e.code === 'KeyF' && !e.repeat && playing() && !P.driving) rato.smoke();
   const id = slots()[+e.key - 1]; if (id && playing() && !P.driving) equip(id);
 });
