@@ -5,6 +5,7 @@ import { toolModel, robotModel, tractorModel, trailerModel, paint } from './mode
 import { createPhysics } from './physics.js';
 import { icon, ICONS } from './icons.js';
 import { createCoop } from './coop.js';
+import { SLOT } from './room.js';
 import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
 
@@ -245,7 +246,7 @@ function context() {
                  : { text:'El remolque. Echa aquí las aceitunas y te las pagan.' };
   { const v = new THREE.Vector3(), near = (o, r, y = .2) => { const f = facing(v.set(o.x, y, o.z)); return f.d < r && f.dot > .86 || Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < Math.min(1.2, r * .5); };
     if (!rato.hint() && near(BAG, 2.4, .65)) { const tramo = `${S.season}-${S.parcel}`; return S.lunch === tramo ? { text:'Ya has almorzado en este tramo' } : { text:'E: almorzar', run:() => rato.lunch(() => { S.lunch = tramo; save(); }) }; } // una vez por tramo
-    if (near({ x:6, z:14.9 }, 3.4, 1.2)) return { text:'E: jugar en la Cooperativa', run:() => openCoop(() => coop.slot()) };
+    if (P.pos.z > 15.2 && near(SLOT, 2.4, 1.15)) return { text:'E: jugar a la tragaperras', run:() => openCoop(() => coop.slot()) };
     if (E.gold.visible && near(E.gold.position, 3.2)) return { text:'E: ¡una aceituna de oro!', run:takeGold };
     const st = E.stones.find(q => !q.away); if (st && near({ x:st.from[0] * .5 - 8.1, z:st.from[2] }, 1.9)) return { text:'E: apartar la piedra', run:moveStone };
     if (!st && E.bag.visible && near(E.bag.position, 1.9)) return { text:'E: coger la talega', run:() => found('talega', 150, 'La talega del abuelo.') };
@@ -388,7 +389,7 @@ const riding = () => T.value + bots.reduce((n, b) => n + b.value, 0);
 // ---------- easter eggs y aceituna de oro ----------
 const E = W.eggs, saw = { bows:0, digs:0, bow:0, rise:0, pot:0, hits:0, hitAt:0, drop:null, near:1e9 };
 const coop = createCoop({ root:$('coop'), money:() => S.money, change:n => { S.money += n; save(); }, refresh:() => hud(), gold:() => S.gold, setGold:v => { S.gold = v; save(); }, beep, onClose:lock,
-  onKeep:() => { P.teleport(6, 13.1); P.yaw = Math.PI; P.pitch = 0; camera.position.copy(P.pos); camera.rotation.set(0, P.yaw, 0); renderer.clear(); renderer.render(scene, camera); coop.slot(true); } });
+  onKeep:() => { P.teleport(SLOT.x, SLOT.z - 1.5); P.yaw = Math.PI; P.pitch = -.22; camera.position.copy(P.pos); camera.rotation.set(0, P.yaw, 0); renderer.clear(); renderer.render(scene, camera); coop.slot(true); } });
 function lock() { try { $('c').requestPointerLock()?.catch?.(() => {}); } catch {} } // tras pulsar Esc el navegador puede negarse un momento: se sigue con un clic
 const openCoop = f => { mouse = false; document.exitPointerLock(); f(); };
 const goldTree = () => { // un olivo secreto por parcela, distinto en cada campaña
