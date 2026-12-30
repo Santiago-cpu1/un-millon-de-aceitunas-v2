@@ -2,10 +2,16 @@
 import * as THREE from 'three';
 import { paint, textured, rbox, rod, ball, lathe, METAL, DARK, WOOD } from './models.js';
 import { sign } from './world.js';
-import { person, SOTERO_LOOK, GORDO_LOOK, CUENTAS_LOOK } from './people.js';
+import { avatar, WHO } from './avatar.js';
 
 export const SLOT = { x:6, z:18.45 }; // donde está la máquina
 export const PAISANOS = []; // para no dibujarlos desde lejos
+function sentado(scene, x, z, turn, who, anim, offset, front = .28) { // cada uno a su ritmo
+  const g = avatar(who); g.position.set(x + Math.sin(turn) * front, .035, z + Math.cos(turn) * front); g.rotation.y = turn; scene.add(g);
+  g.userData.ready.then(p => { p.play(anim); p.mixer.update(offset); });
+  return g;
+}
+export function animarPaisanos(dt) { for (const g of PAISANOS) if (g.visible) g.userData.person?.mixer.update(dt); }
 export const SOTERO = { x:8.5, z:17.95 }; // sentado a la mesa, de cara a la puerta
 
 function panel(w, h, draw, pw, ph, glow = 0) {
@@ -53,8 +59,8 @@ const place = (scene, x, z, turn) => { const g = new THREE.Group(); g.position.s
 
 function chair(scene, solid, x, z, turn) {
   const g = place(scene, x, z, turn), w = WOOD();
-  rbox(g, .44, .05, .42, w, 0, .45, 0, .015);
-  for (const a of [-.18, .18]) { for (const b of [-.17, .17]) rbox(g, .05, .44, .05, w, a, .22, b, .01); rbox(g, .05, .52, .05, w, a, .72, -.18, .01); }
+  rbox(g, .44, .05, .42, w, 0, .4, 0, .015);
+  for (const a of [-.18, .18]) { for (const b of [-.17, .17]) rbox(g, .05, .39, .05, w, a, .195, b, .01); rbox(g, .05, .56, .05, w, a, .7, -.18, .01); }
   for (const y of [.74, .92]) rbox(g, .4, .09, .035, w, 0, y, -.18, .012);
   solid(x, .45, z, .22, .45, .22);
 }
@@ -75,7 +81,7 @@ function office(scene, solid) { // la mesa de los socios, con sus cuentas
   for (const [i, c] of [0x2f6a3f, 0xa8352c, 0x24517a].entries()) rbox(scene, .07, .3, .24, paint(c, .6), x - .6 + i * .078, Y0 + .15, z + .16, .008); // archivadores
   rod(scene, .08, .09, .02, DARK(), x - .28, Y0 + .01, z + .2); rod(scene, .012, .012, .3, METAL(), x - .28, Y0 + .16, z + .2); rod(scene, .05, .1, .1, paint(0x2f6a3f, .35), x - .28, Y0 + .32, z + .2); // flexo
   rbox(scene, .13, .03, .18, DARK(), x + .2, Y0 + .012, z + .2, .008); rod(scene, .008, .008, .16, paint(0x1f4fa0, .3), x + .06, Y0 + .012, z - .16).rotation.z = Math.PI / 2;
-  chair(scene, solid, x - .05, z + .65, Math.PI); PAISANOS.push(person(scene, x - .05, z + .65, Math.PI, CUENTAS_LOOK)); // quien lleva las cuentas
+  chair(scene, solid, x - .05, z + .65, Math.PI); PAISANOS.push(sentado(scene, x - .05, z + .65, Math.PI, WHO.cuentas, 'sit', .3)); // quien lleva las cuentas
   chair(scene, solid, x + .25, z - .75, -.25); // la silla de las visitas
 }
 
@@ -103,8 +109,8 @@ export function buildRoom(scene, solid, wallM) {
   solid(tx, .4, tz, .53, .4, .38);
   lathe(scene, [[0, 0], [.07, 0], [.085, .09], [.03, .18], [.022, .24], [.028, .25]], paint(0x3f7a3a, .12, .2), tx - .26, .805, tz - .04, 20); rod(scene, .035, .03, .08, paint(0xe8e1d0, .2), tx + .28, .845, tz - .14);
   lathe(scene, [[0, 0], [.075, 0], [.11, .04], [.12, .05], [.115, .054], [.102, .054], [.09, .03], [.08, .02], [0, .02]], paint(0xb06a3c, .5), tx + .02, .805, tz - .1, 24); olives(scene, tx + .02, .845, tz - .1, .07); // taza con borde: las aceitunas quedan dentro
-  chair(scene, solid, SOTERO.x, SOTERO.z, Math.PI); PAISANOS.push(person(scene, SOTERO.x, SOTERO.z, Math.PI, SOTERO_LOOK)); // Sotero
-  chair(scene, solid, tx + .86, tz, -Math.PI / 2); PAISANOS.push(person(scene, tx + .86, tz, -Math.PI / 2, GORDO_LOOK));
+  chair(scene, solid, SOTERO.x, SOTERO.z, Math.PI); PAISANOS.push(sentado(scene, SOTERO.x, SOTERO.z, Math.PI, WHO.abuelo, 'sittalk', 0)); // Sotero
+  chair(scene, solid, tx + .86, tz, -Math.PI / 2); PAISANOS.push(sentado(scene, tx + .86, tz, -Math.PI / 2, WHO.sotero, 'sit', 1.4, .33));
   chair(scene, solid, tx - .8, tz + .05, Math.PI / 2 + .25); chair(scene, solid, tx - .1, tz - .72, .15);
   office(scene, solid);
   for (const [bx, bz] of [[2.32, 18.45], [2.93, 18.52], [2.3, 17.83], [9.62, 18.45]]) barrel(scene, solid, bx, bz);

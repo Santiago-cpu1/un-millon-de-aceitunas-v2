@@ -8,9 +8,12 @@ import { createPhysics } from './physics.js';
 import { icon, ICONS } from './icons.js';
 import { createCoop } from './coop.js';
 import { createMusic } from './music.js';
-import { SLOT, SOTERO, PAISANOS } from './room.js';
+import { SLOT, SOTERO, PAISANOS, animarPaisanos } from './room.js';
+import { WHO } from './avatar.js';
+import { ragdollStep } from './ragdoll.js';
 import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
+import { createBoss } from './boss.js';
 
 const $ = id => document.getElementById(id);
 const SAVE = 'aceitunas-v3'; // 20 fincas: partida nueva, sin borrar la anterior
@@ -36,7 +39,9 @@ function clean(raw) {
 }
 try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s) S = clean(s); } catch {}
 if (S.riding) { S.money += Math.round(S.riding * (1 + .2 * S.lvl.value)); S.riding = 0; } // lo que llevaban tractor y robots al cerrar, ya cobrado
-const save = () => { S.riding = riding(); localStorage.setItem(SAVE, JSON.stringify(S)); };
+const PRUEBA = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('jefe'); // ?jefe
+if (PRUEBA) { S = fresh(); S.parcel = PARCELS.length - 1; }
+const save = () => { if (PRUEBA) return; S.riding = riding(); localStorage.setItem(SAVE, JSON.stringify(S)); };
 
 // ---------- escena ----------
 const renderer = new THREE.WebGLRenderer({ canvas:$('c'), antialias:true, powerPreference:'high-performance' });
@@ -218,7 +223,7 @@ function pour(from, n) { // al remolque, por arriba, y salen monedas
 const streak = { n:0, t:-9 };
 function bump() { const now = performance.now() / 1000; streak.n = now - streak.t < 1.6 ? streak.n + 1 : 1; streak.t = now; }
 function collect(list) {
-  const n = Math.min(list.length, bagCap() - S.bag);
+  const n = Math.min(list.length, boss.phase === 'ultima' && boss.spare() === 1 ? 1 : bagCap() - S.bag, boss.spare()); // la última no la coge ninguna herramienta, y entra aunque la espuerta esté llena
   for (let i = 0; i < n; i++) { const o = list[i]; if (i < 24) fly(new THREE.Vector3(o.x, o.y, o.z), 'me', .24 + i * .006, .25); S.bagValue += take(o); S.bag++; }
   if (n) { bump(); beep(420 + Math.min(streak.n, 14) * 38 + Math.random() * 60); }
   return n;
@@ -272,6 +277,7 @@ function sell(n, value) {
 
 // objeto al que se mira, para la tecla E
 function context() {
+  if (boss.frozen) return null;
   const dir = camera.getWorldDirection(new THREE.Vector3());
   const facing = p => { const v = p.clone().sub(camera.position); const d = v.length(); return { d, dot:v.divideScalar(d).dot(dir) }; };
   if (P.driving) {
@@ -312,7 +318,7 @@ function context() {
     const tree = nearTrees(P.pos.x, P.pos.z, 3.6)[0];
     if (tree) {
       const list = tree.olives.filter(o => o.state === GROUND && Math.hypot(o.x - tree.x, o.z - tree.z) < 2.75);
-      if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${Math.min(list.length, FARDO_MAX)})`, run:() => { if (performance.now() - fardoAt < 2500) return toast('La lona aún se está recogiendo', .8); fardoAt = performance.now(); if (!collect(list.slice(0, FARDO_MAX))) fullWarn(); } };
+      if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${Math.min(list.length, FARDO_MAX)})`, run:() => { if (performance.now() - fardoAt < 2500) return toast('La lona aún se está recogiendo', .8); fardoAt = performance.now(); if (!collect(list.slice(0, FARDO_MAX)) && boss.spare()) fullWarn(); } };
     }
   }
   return null;
@@ -344,6 +350,7 @@ function steer(b, x, z, dt, stop) {
   if (b.kind === 'ramas' || b.load >= robotCap(S.lvl.rCap)) kick(p.x + ax * .4, p.z + az * .4, .42, ax / l * 1.5, az / l * 1.5, 2); return false;
 }
 function runBots(dt) {
+  if (boss.frozen) return;
   for (const b of bots) {
     if (b.kind === 'suelo') {
       const cap = robotCap(S.lvl.rCap);
@@ -352,7 +359,7 @@ function runBots(dt) {
         if (b.target) {
           if (steer(b, b.target.x, b.target.z, dt, .8) && (b.t += dt) > .4) {
             b.t = 0;
-            for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(10, cap - b.load))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
+            for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(10, cap - b.load, boss.spare()))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
           }
           continue;
         }
@@ -425,7 +432,7 @@ function drive(dt) {
   placeTractor(); for (const w of [...T.g.userData.wheels, ...T.trailer.userData.wheels]) w.rotation.x += T.speed * dt / .5; T.g.getObjectByName('cepillo').rotation.x += T.speed * dt * 4; T.g.getObjectByName('volante').rotation.z = turn * .5;
   const cap = trailerCap(S.lvl.trCap), [fx, fz] = center(p, T.yaw, 1.7);
   if (Math.abs(T.speed) > .4 && T.load < cap) {
-    const list = groundNear(fx, fz, .75 + S.lvl.trWidth * .18, Math.min(16, cap - T.load)), to = new THREE.Vector3(T.trailer.position.x - Math.sin(T.tyaw) * 2, 1.2, T.trailer.position.z - Math.cos(T.tyaw) * 2);
+    const list = groundNear(fx, fz, .75 + S.lvl.trWidth * .18, Math.min(16, cap - T.load, boss.spare())), to = new THREE.Vector3(T.trailer.position.x - Math.sin(T.tyaw) * 2, 1.2, T.trailer.position.z - Math.cos(T.tyaw) * 2);
     list.forEach((o, i) => { if (i < 6) fly(new THREE.Vector3(o.x, o.y, o.z), to, .55, 1.5); T.value += take(o); T.load++; }); if (list.length && Math.random() < .2) beep(120, .08, 'sawtooth', .04);
   } else kick(fx, fz, 1, Math.sin(T.yaw) * T.speed, Math.cos(T.yaw) * T.speed, 8);
   camera.position.set(p.x - Math.sin(T.yaw) * .5, 2.02, p.z - Math.cos(T.yaw) * .5); P.pos.copy(camera.position);
@@ -493,7 +500,7 @@ function openGates() {
 }
 function progress() {
   const p = S.parcel;
-  if (S.keyReady || S.hasKey || S.done || S.taken[p] < total(p)) return;
+  if (S.keyReady || S.hasKey || S.done || S.taken[p] < total(p) || boss.blocks()) return;
   S.keyReady = 1; toast('¡Finca limpia! Tienes la llave en la cajita, junto al remolque', 5); [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, .25), i * 110)); save();
 }
 function takeKey() {
@@ -566,12 +573,13 @@ function hud() {
   if ($('tools').dataset.h !== html) { $('tools').innerHTML = html; $('tools').dataset.h = html; };
 }
 // solo lo mejor de cada tipo: mano, suelo, ramas y tronco
-function slots() { return ['both', 'ground', 'tree', 'trunk'].map(k => TOOLS.filter(t => t.on === k && S.owned.includes(t.id)).pop()?.id).filter(Boolean); }
+function slots() { if (boss?.frozen) return [boss.fight ? 'vara' : 'manos']; return ['both', 'ground', 'tree', 'trunk'].map(k => TOOLS.filter(t => t.on === k && S.owned.includes(t.id)).pop()?.id).filter(Boolean); }
 
 // ---------- panel de mejoras ----------
 let tab = 'Jugador', sel = 'cap';
 const panelOpen = () => !$('panel').classList.contains('hidden');
 function togglePanel() {
+  if (boss.cine || boss.fight) return;
   if (panelOpen()) { $('panel').classList.add('hidden'); lock(); }
   else { $('panel').classList.remove('hidden'); mouse = false; document.exitPointerLock(); renderPanel(); }
 }
@@ -641,6 +649,25 @@ const touch = TOUCH ? setupTouch({ P, keys, playing,
   hold:v => mouse = v, use:c => { c.run(); save(); }, panel:() => { if (!coop.isOpen && $('start').classList.contains('hidden')) togglePanel(); }, crouch:() => keys.KeyC = !keys.KeyC,
   next:() => { if (P.driving) return; const l = slots(); equip(l[(Math.max(0, l.indexOf(S.tool)) + 1) % l.length]); } }) : null;
 
+// ---------- jefe final ----------
+const LASTP = PARCELS.length - 1;
+const boss = createBoss({ scene, camera, P, $, touch:TOUCH, beep, fly, equip:id => { S.tool = id; equip(id); },
+  isLast:() => S.parcel === LASTP, beaten:() => !!S.eggs.jefe, over:() => S.done || !!S.keyReady, left:() => total(LASTP) - S.taken[LASTP], tool:() => S.tool, dumpZ:() => W.dump.z, colliders:() => W.colliders,
+  fighting:on => { mouse = false; rato.stop(); if (!on) { S.tool = 'manos'; equip('manos'); } },
+  lastOne() { // todo se para; lo que llevan las máquinas se cobra y la última aceituna queda en el suelo, al alcance
+    for (const b of bots) if (b.load) { sell(b.load, b.value); b.load = 0; b.value = 0; }
+    if (T.load) { sell(T.load, T.value); T.load = 0; T.value = 0; }
+    queue.length = 0; rato.stop(); S.tool = 'manos'; equip('manos');
+    const o = olives.find(o => o.parcel === LASTP && o.state !== GONE); if (!o) return;
+    if (o.body) { PH.remove(o.body); o.body = null; falling.delete(o); }
+    o.queued = false; o.state = GROUND; o.y = .05; o.size = 1.3; o.x = o.tree.x + 1.5; o.z = o.tree.z + 1.5; draw(o); beep(660, .3);
+  },
+  win() { S.eggs.jefe = 1; S.tool = slots()[0]; equip(S.tool); ending(); } });
+if (PRUEBA) { // finca 20 limpia salvo 3 aceitunas, al lado del remolque
+  spawnOlives(); const mine = olives.filter(o => o.parcel === LASTP);
+  mine.slice(3).forEach(o => { o.state = GONE; o.tree.left--; draw(o); }); S.taken[LASTP] = mine.length - 3;
+}
+
 // ---------- bucle ----------
 if (!slots().includes(S.tool)) S.tool = slots()[0];
 openGates(); applyUpgrades(); refreshStands(); syncEggs(); equip(S.tool); // primero la finca, para que los robots salgan junto a su remolque
@@ -659,36 +686,43 @@ setQuality(TOUCH ? 2 : 4);
 // tu finca se ve entera, con sus aceitunas, estés donde estés; las demás solo de cerca
 function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = !!S.lvl.fardos && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
 lod();
-function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
+function frame(dt, paint = true) {
+  if (TOUCH && innerWidth < innerHeight && boss.frozen) return; // con el móvil en vertical la pelea espera // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
   if ($('start').classList.contains('hidden')) S.time += dt;
   let moving = 0; runEggs(dt); runFx(dt); if (!P.driving) crouch(!!keys.KeyC);
-  if (P.driving) drive(dt);
+  boss.update(dt);
+  if (boss.frozen && P.driving) { dismount(); T.speed = 0; }
+  else if (boss.cine) { if (boss.phase !== 'final') camera.position.copy(P.pos); }
+  else if (P.driving) drive(dt);
   else {
     const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + (P.jf || 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + (P.jx || 0), len = Math.max(1, Math.hypot(f, s)), v = 3.6 * (1 + .1 * S.lvl.walk) * SLOW[zoneAt(P.pos.z)] * (P.crouch ? .5 : keys.ShiftLeft ? 1.6 : 1) / len;
     const vx = (-Math.sin(P.yaw) * f + Math.cos(P.yaw) * s) * v, vz = (-Math.cos(P.yaw) * f - Math.sin(P.yaw) * s) * v; moving = Math.hypot(vx, vz);
     P.vy = P.ground && P.vy <= 0 ? (keys.Space && !P.crouch ? 4.3 : -1) : P.vy - 12 * dt;
     const m = P.a.move(vx * dt, P.vy * dt, vz * dt); P.ground = m.ground; if (P.vy > 0 && m.y - P.a.p.y < P.vy * dt * .3) P.vy = 0;
+    if (boss.fight) { const [cx, cz] = boss.clamp(m.x, m.z); if (cx !== m.x || cz !== m.z) P.teleport(cx, cz); }
     P.eye += ((P.crouch ? .3 : EYE) - P.eye) * Math.min(1, dt * 11); P.pos.set(m.x, m.y + P.eye, m.z);
     if (Math.abs(m.x) > 18 || m.z > 20 || m.z < PARCELS[S.parcel].z1 + .1) P.teleport(Math.max(-17.5, Math.min(17.5, m.x)), Math.max(PARCELS[S.parcel].z1 + .8, Math.min(19.5, m.z))); // último seguro
     if (P.ground) { P.bob += moving * dt * 2.1; kick(m.x, m.z, .3, vx, vz, 3); }
     camera.position.copy(P.pos); camera.position.y += Math.sin(P.bob * 2) * .022 * Math.min(1, moving);
   }
-  camera.rotation.set(P.pitch, P.yaw, 0); camera.updateMatrixWorld();
-  P.cool -= dt; const using = mouse && !P.driving && !rato.mode; if (using && P.cool <= 0) useTool();
+  camera.rotation.set(P.pitch, P.yaw, 0);
+  camera.updateMatrixWorld();
+  P.cool -= dt; const using = mouse && !P.driving && !rato.mode && !boss.cine; if (using && P.cool <= 0) { if (boss.fight) { P.cool = .45; P.swing = 1; boss.swing(); } else useTool(); }
   P.swing = Math.max(0, P.swing - dt * 4.5);
   const [x, y, z, rx, rz] = hand.userData.rest, k = Math.sin(P.swing * Math.PI), buzz = using && ['vareador', 'aspiradora', 'vibrador'].includes(S.tool) ? Math.sin(performance.now() / 9) * .006 : 0;
   const bx = Math.cos(P.bob) * .008, by = Math.sin(P.bob * 2) * .008, sweep = S.tool === 'rastrillo' || S.tool === 'rulo', whip = S.tool === 'vara';
   hand.position.set(x + bx + buzz, y + by - (sweep ? k * .1 : 0), z + (sweep ? k * .16 : 0)); hand.rotation.set(rx - (whip ? k * .42 : sweep ? k * .12 : 0) + buzz, 0, rz + (whip ? k * .22 : 0));
   hand.traverse(o => { if (o.name === 'dedo' && using) o.rotation.z = Math.sign(o.rotation.z) * (.38 + Math.sin(performance.now() / 28) * .22); if (o.name === 'rueda' && P.swing) o.rotation.x -= dt * 14; });
-  rato.update(dt); hand.visible = !P.driving && !rato.mode;
+  rato.update(dt); hand.visible = !P.driving && !rato.mode && !boss.cine;
   if (sayT > 0 && ((sayT -= dt) <= 0 || Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) > 3.5)) { sayT = 0; $('habla').classList.remove('on'); }
   runBots(dt); PH.step(dt); runOlives(dt); outline(); runFlyers(dt); W.update(dt, P.pos);
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
+  animarPaisanos(dt); ragdollStep(dt);
   if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); for (const g of PAISANOS) g.visible = Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) < 16; const c = lastCtx = context(); $('hint').textContent = TOUCH ? '' : !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c?.text.startsWith('E:') ? c.text : ''; }
   if (!paint) return;
   if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
-  renderer.clear(); renderer.render(scene, camera); if (!P.driving && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
+  renderer.clear(); renderer.render(scene, camera); if (!P.driving && !boss.cine && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
 }
 let lastCtx = null;
 function loop(now) {
@@ -705,4 +739,4 @@ requestAnimationFrame(loop);
 
 // para probar desde la consola
 $('play').disabled = false; $('play').textContent = 'Jugar';
-window.__game = { fillHeaps, heaps, flashes, takeKey, openNext, progress, spawnOlives, rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
+window.__game = { boss, fillHeaps, heaps, flashes, takeKey, openNext, progress, spawnOlives, rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
