@@ -1,5 +1,5 @@
 const http=require('http'),fs=require('fs'),path=require('path');
-const types={'.wasm':'application/wasm','.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css'};
+const types={'.wasm':'application/wasm','.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'};
 http.createServer((req,res)=>{
   let p=decodeURIComponent(req.url.split('?')[0]); if(p==='/')p='/index.html';
   const f=path.join(__dirname,path.normalize(p));

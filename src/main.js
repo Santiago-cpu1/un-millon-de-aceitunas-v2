@@ -28,6 +28,7 @@ renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, .08, 420);
 camera.rotation.order = 'YXZ';
+await Promise.all(['700 40px Fredoka', '600 40px Fredoka', '800 40px Nunito'].map(f => document.fonts.load(f))).catch(() => {}); // los carteles se pintan con estas letras
 const W = buildWorld(scene, renderer);
 // lo que llevas en la mano se dibuja aparte para que nunca se meta en troncos ni paredes
 const view = new THREE.Scene(), viewCam = new THREE.PerspectiveCamera(55, 1, .02, 10);
@@ -41,7 +42,9 @@ const PH = await createPhysics(W);
 const PER_GROUND = 420, PER_BRANCH = 190, PER = PER_GROUND + PER_BRANCH;
 const NEAR = new THREE.SphereGeometry(.05, 10, 7).scale(1, 1.32, 1), FAR = new THREE.IcosahedronGeometry(.055, 0).scale(1, 1.3, 1);
 const oliveMat = new THREE.MeshStandardMaterial({ roughness:.24 });
-const oliveFar = new THREE.MeshLambertMaterial();
+const oliveFar = new THREE.MeshLambertMaterial(), TINY = new THREE.OctahedronGeometry(.062).scale(1, 1.2, 1);
+// a lo lejos cada aceituna se engorda un poco, para que se siga viendo que las hay
+oliveFar.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed *= clamp(distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition) / 16., 1., 2.2);'); };
 const olives = [], dummy = new THREE.Object3D(), color = new THREE.Color();
 const GROUND = 0, BRANCH = 1, FALLING = 2, GONE = 3;
 const falling = new Set(), queue = [];
@@ -616,7 +619,7 @@ openGates(); applyUpgrades(); refreshStands(); syncEggs(); equip(S.tool); // pri
 if (S.parcel) { T.g.position.set(-9, 0, W.dump.z); T.yaw = T.tyaw = -Math.PI / 2; placeTractor(); }
 let last = performance.now(), slow = 0, tick = 0;
 // calidad automática: si el equipo no llega, baja resolución, hierba, sombras y aceitunas lejanas; si le sobra, sube
-const LEVELS = [[.5, 2000, 12, 26], [.6, 3500, 6, 36], [.7, 5000, 4, 60], [.85, 7000, 3, 60], [1, 9000, 3, 60], [1.25, 12000, 2, 60], [1.5, 13000, 2, 60]];
+const LEVELS = [[.7, 1500, 12, 26], [.75, 2500, 8, 36], [.85, 3500, 6, 60], [.9, 6000, 4, 60], [1, 9000, 3, 60], [1.25, 12000, 2, 60], [1.5, 13000, 2, 60]];
 const Q = { level:4, shadow:3, far:60, n:0, t:0, wait:2, top:6 };
 function setQuality(l) { Q.level = l; const [pr, g, s, far] = LEVELS[l]; renderer.setPixelRatio(Math.min(devicePixelRatio * Math.min(1, pr), pr)); W.setGrass(g); Q.shadow = s; Q.far = far; }
 function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y más niveles de golpe
@@ -625,7 +628,8 @@ function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y m�
   if (fps < 48 && Q.level > 0) { const l = Math.max(0, Q.level - (fps < 20 ? 3 : fps < 32 ? 2 : 1)); Q.top = Math.max(l, Q.level - 1); setQuality(l); Q.wait = .5; } else if (fps > 58 && Q.level < Q.top) { setQuality(Q.level + 1); Q.wait = 1; }
 }
 setQuality(4);
-function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), n = d < 7; t.group.visible = d < Q.far + 45; t.leafs.geometry = t.lodGeo[d > 34 ? 1 : 0]; t.net.visible = !!S.lvl.fardos && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : FAR; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = d < Q.far; } } }
+// tu finca se ve entera, con sus aceitunas, estés donde estés; las demás solo de cerca
+function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = !!S.lvl.fardos && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
 lod();
 function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
   if ($('start').classList.contains('hidden')) S.time += dt;

@@ -16,13 +16,33 @@ export function heightAt(x, z) { // llano dentro de la finca, lomas alrededor
   return smooth(2, 95, d) * (7 + 20 * noise(x / 400 + .5, z / 400 + .5, 9, 9, 4)) + smooth(2, 14, d) * noise(x / 400 + .5, z / 400 + .5, 40, 40, 6) * .9;
 }
 
+// letrero de videojuego: tabla de madera recortada, letras con reborde y sombra, y cinta de color para el precio o el aviso
+const signTex = new Map();
 export function sign(lines, w = 1.2, accent = '#c8452c') {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 224; const g = cv.getContext('2d');
-  g.fillStyle = '#f7ecd0'; g.beginPath(); g.roundRect(6, 6, 500, 212, 34); g.fill(); g.lineWidth = 8; g.strokeStyle = '#a87b45'; g.stroke(); g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#4b3820'; g.font = '800 50px Nunito, Trebuchet MS'; g.fillText(lines[0], 256, lines[1] ? 66 : 112, 460);
-  if (lines[1]) { g.fillStyle = accent; g.beginPath(); g.roundRect(96, 112, 320, 86, 24); g.fill(); g.fillStyle = '#fff'; g.font = '900 60px Nunito, Trebuchet MS'; g.fillText(lines[1], 256, 158, 300); }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, w * .4375), new THREE.MeshStandardMaterial({ map:t, transparent:true, roughness:.8, side:THREE.DoubleSide }));
+  const key = lines.join('|') + accent; let t = signTex.get(key);
+  if (!t) {
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 448; const g = cv.getContext('2d'); g.scale(2, 2);
+    const box = (x, y, bw, bh, r, fill) => { g.beginPath(); g.roundRect(x, y, bw, bh, r); g.fillStyle = fill; g.fill(); };
+    const grad = (y0, y1, a, b) => { const q = g.createLinearGradient(0, y0, 0, y1); q.addColorStop(0, a); q.addColorStop(1, b); return q; };
+    box(4, 8, 504, 212, 34, '#2b1505'); box(12, 14, 488, 196, 28, grad(14, 210, '#c98a45', '#8a5224'));
+    g.save(); g.beginPath(); g.roundRect(12, 14, 488, 196, 28); g.clip();
+    for (let k = 1; k < 4; k++) { g.fillStyle = '#3b1e0899'; g.fillRect(12, 14 + k * 49, 488, 3); g.fillStyle = '#ffd99a44'; g.fillRect(12, 17 + k * 49, 488, 2); }
+    g.strokeStyle = '#5a300f55'; g.lineWidth = 2; for (let k = 0; k < 46; k++) { const x = (k * 137) % 470 + 14, y = 22 + (k * 53) % 180; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 24, y + (k % 3 - 1) * 5, x + 30 + k % 40, y); g.stroke(); }
+    g.restore();
+    g.strokeStyle = '#ffd27a88'; g.lineWidth = 4; g.beginPath(); g.roundRect(20, 22, 472, 180, 22); g.stroke();
+    for (const [x, y] of [[36, 38], [476, 38], [36, 186], [476, 186]]) { g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = '#2b1505'; g.fill(); g.beginPath(); g.arc(x - 2, y - 2, 6, 0, 7); g.fillStyle = '#f4c95d'; g.fill(); }
+    const word = (text, y, size, max, top, bottom) => { g.font = `700 ${size}px Fredoka, Trebuchet MS`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = size * .24; g.strokeStyle = '#2b1505'; g.strokeText(text, 256, y + 6, max); g.strokeText(text, 256, y, max); g.fillStyle = grad(y - size / 2, y + size / 2, top, bottom); g.fillText(text, 256, y, max); };
+    if (lines[1]) {
+      word(lines[0], 66, 66, 410, '#fffdf2', '#ffe2a0');
+      const rib = accent === '#5e8f1f' ? '#e5701a' : accent;
+      for (const d of [-1, 1]) { g.beginPath(); g.moveTo(256 + d * 150, 122); g.lineTo(256 + d * 222, 122); g.lineTo(256 + d * 198, 155); g.lineTo(256 + d * 222, 188); g.lineTo(256 + d * 150, 188); g.closePath(); g.fillStyle = rib; g.fill(); g.lineWidth = 6; g.strokeStyle = '#2b1505'; g.stroke(); g.fillStyle = '#0005'; g.fill(); }
+      box(76, 108, 360, 90, 20, '#2b1505'); box(82, 112, 348, 80, 16, rib); box(90, 117, 332, 30, 12, '#ffffff40');
+      word(lines[1], 154, 58, 320, '#ffffff', '#ffeeb8');
+    } else word(lines[0], 114, 92, 420, '#fffdf2', '#ffd66e');
+    t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; signTex.set(key, t);
+  }
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, w * .4375), new THREE.MeshStandardMaterial({ map:t, transparent:true, alphaTest:.05, roughness:.7, emissive:0xffffff, emissiveMap:t, emissiveIntensity:.22, side:THREE.DoubleSide }));
 }
 
 const SKY = `uniform float uT; varying vec3 vD; float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} float f5(vec2 p){float a=.5,t=0.;for(int i=0;i<5;i++){t+=a*n(p);p=p*2.03+7.1;a*=.5;}return t;}
@@ -174,7 +194,7 @@ export function buildWorld(scene, renderer) {
 
   addHut(scene, inst, rockM, rocks, rand, solid); trunks.push({ x:CROW.x, z:CROW.z, r:.2, h:1.9 });
   // rótulo de la Cooperativa, en azulejo
-  { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 176; const g = cv.getContext('2d'); g.fillStyle = '#e0b04a'; g.fillRect(0, 0, 1024, 176); g.fillStyle = '#fbf6ea'; g.fillRect(12, 12, 1000, 152); g.strokeStyle = '#1d6fa8'; g.lineWidth = 8; g.strokeRect(26, 26, 972, 124); g.fillStyle = '#1d5f96'; g.font = '900 104px Nunito, Trebuchet MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('COOPERATIVA', 512, 94, 920); g.strokeStyle = '#0002'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(i * 171, 0); g.lineTo(i * 171, 176); g.stroke(); }
+  { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 176; const g = cv.getContext('2d'); g.fillStyle = '#e0b04a'; g.fillRect(0, 0, 1024, 176); g.fillStyle = '#fbf6ea'; g.fillRect(12, 12, 1000, 152); g.strokeStyle = '#1d6fa8'; g.lineWidth = 8; g.strokeRect(26, 26, 972, 124); g.fillStyle = '#1d5f96'; g.font = '700 108px Fredoka, Trebuchet MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('COOPERATIVA', 512, 94, 920); g.strokeStyle = '#0002'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(i * 171, 0); g.lineTo(i * 171, 176); g.stroke(); }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(3.3, .567), new THREE.MeshStandardMaterial({ map:t, roughness:.3 })); m.rotation.y = Math.PI; m.position.set(6, 2.64, 14.93); scene.add(m);
     const p = sign(['Tragaperras', 'pasa'], .78, '#c9341f'); p.rotation.y = Math.PI; p.position.set(4.95, 1.35, 14.92); scene.add(p); }
   buildBag(scene, solid);

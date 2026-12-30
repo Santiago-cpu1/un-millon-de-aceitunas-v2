@@ -16,10 +16,10 @@ function machine(scene, solid) {
   rbox(scene, .82, .9, .6, red, x, .45, z, .05); rbox(scene, .76, .62, .52, red, x, 1.2, z + .02, .06); rbox(scene, .86, .07, .66, gold, x, .9, z, .025); rbox(scene, .86, .1, .66, DARK(), x, .05, z, .02);
   rbox(scene, .68, .34, .04, gold, x, 1.22, F + .06, .015);
   for (const i of [-1, 0, 1]) { // tres ventanas blancas con sus dibujos
-    const s = panel(.19, .27, (g, w, h) => { g.fillStyle = '#fdfaf2'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 92px Trebuchet MS'; g.fillStyle = '#d02b22'; g.fillText('7', w / 2, h / 2 + 4); g.globalAlpha = .35; g.font = '60px serif'; g.fillText('🍒', w / 2, 16); g.fillText('🔔', w / 2, h - 14); }, 128, 180, .35);
+    const s = panel(.19, .27, (g, w, h) => { g.fillStyle = '#fdfaf2'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 92px Fredoka, Trebuchet MS'; g.fillStyle = '#d02b22'; g.fillText('7', w / 2, h / 2 + 4); g.globalAlpha = .35; g.font = '60px serif'; g.fillText('🍒', w / 2, 16); g.fillText('🔔', w / 2, h - 14); }, 128, 180, .35);
     s.position.set(x + i * .21, 1.22, F + .035); scene.add(s);
   }
-  const top = panel(.78, .2, (g, w, h) => { g.fillStyle = '#7a120e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffd25e'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#ffe9a8'; g.font = '900 62px Trebuchet MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRAGAPERRAS', w / 2, h / 2 + 3); }, 512, 130, .8);
+  const top = panel(.78, .2, (g, w, h) => { g.fillStyle = '#7a120e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffd25e'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#ffe9a8'; g.font = '900 62px Fredoka, Trebuchet MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TRAGAPERRAS', w / 2, h / 2 + 3); }, 512, 130, .8);
   rbox(scene, .82, .24, .34, red, x, 1.63, z + .05, .07); top.position.set(x, 1.63, z + .05 - .175); scene.add(top);
   for (let i = 0; i < 7; i++) ball(scene, .018, new THREE.MeshStandardMaterial({ color:0xfff1b0, emissive:0xffd25e, emissiveIntensity:1.4 }), x - .36 + i * .12, 1.78, z - .1);
   rbox(scene, .5, .1, .1, gold, x, .62, F - .02, .03); rbox(scene, .42, .06, .06, DARK(), x, .66, F - .045, .01); // bandeja de monedas
