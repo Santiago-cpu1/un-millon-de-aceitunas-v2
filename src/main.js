@@ -267,7 +267,7 @@ function context() {
     const tree = nearTrees(P.pos.x, P.pos.z, 3.6)[0];
     if (tree) {
       const list = tree.olives.filter(o => o.state === GROUND && Math.hypot(o.x - tree.x, o.z - tree.z) < 2.75);
-      if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${Math.min(list.length, FARDO_MAX)})`, run:() => { if (!collect(list.slice(0, FARDO_MAX))) fullWarn(); } };
+      if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${Math.min(list.length, FARDO_MAX)})`, run:() => { if (performance.now() - fardoAt < 2500) return toast('La lona aún se está recogiendo', .8); fardoAt = performance.now(); if (!collect(list.slice(0, FARDO_MAX))) fullWarn(); } };
     }
   }
   return null;
@@ -275,6 +275,7 @@ function context() {
 
 // ---------- robots ----------
 const bots = [];
+let fardoAt = -1e9; // los fardos no se pueden vaciar machacando la E
 function makeBot(kind) {
   const g = robotModel(kind), n = bots.length; g.position.set(2.6 - n * 1.1, 0, 4.4); scene.add(g);
   bots.push({ g, kind, a:PH.actor(PH.cylinder(.42, .47), g.position.x, .46, g.position.z), load:0, value:0, target:null, t:0, stuck:0, side:1, yaw:0, arm:g.getObjectByName('brazo') });
