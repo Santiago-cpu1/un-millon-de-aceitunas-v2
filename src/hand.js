@@ -53,22 +53,23 @@ const chain = (pts, rad) => {
 // Posturas calcadas de dos fotos de referencia. p: articulaciones (nudillo → yema); out: hacia dónde mira la uña.
 const F = [.0122, .0102, .0114, .0094, .0101, .0086], T = [.0185, .0128, .0142, .0108, .0115, .0094]; // los dedos se estrechan entre articulaciones
 const POSES = {
-  // cigarro: la mano vista por el lado del pulgar, índice arriba y los demás cada vez más recogidos
-  pitillo:{ wrist:[.001, -.09, -.008], fingers:[
-      { p:[[.027, .003, -.006], [.005, .036, -.001], [-.017, .042, .002], [-.031, .037, .004]] },
-      { p:[[.019, -.012, -.030], [-.006, .014, -.031], [-.027, .019, -.028], [-.041, .016, -.024]] },
-      { p:[[.014, -.029, -.040], [-.012, -.004, -.042], [-.033, -.004, -.036], [-.047, -.011, -.030]] },
-      { p:[[.008, -.045, -.044], [-.011, -.024, -.047], [-.027, -.023, -.043], [-.039, -.031, -.038]], k:.88 },
-    ], thumb:{ p:[[.018, -.056, .008], [.040, -.014, .016], [.044, .009, .013], [.038, .028, .006]], out:[.5, .1, 1] },
-    arm:[[.001, -.09, -.008], [.006, -.135, .004], [.045, -.215, .055], [.10, -.31, .13]] },
-  // bocadillo: dedos por encima del pan, pulgar por debajo, la palma a la derecha
-  bocata:{ wrist:[.142, -.052, .002], fingers:[
-      { p:[[.108, .014, .016], [.072, .047, .022], [.047, .048, .027], [.027, .040, .030]], out:[0, 1, .4] },
-      { p:[[.113, .012, -.008], [.075, .051, -.010], [.048, .051, -.012], [.027, .042, -.016]] },
-      { p:[[.117, .000, -.029], [.086, .037, -.041], [.062, .035, -.047], [.045, .024, -.048]] },
-      { p:[[.117, -.019, -.040], [.092, .008, -.052], [.073, .003, -.055], [.059, -.008, -.052]], k:.88 },
-    ], thumb:{ p:[[.108, -.064, .016], [.074, -.051, .034], [.05, -.038, .034], [.029, -.028, .029]], out:[0, -.3, 1] },
-    arm:[[.142, -.052, .002], [.168, -.082, .022], [.225, -.165, .075], [.30, -.27, .15]] },
+  // cigarro: se ve la palma, como al llevárselo a la boca; dorso; índice y corazón casi estirados con el pitillo entre ellos, anular y meñique recogidos y el pulgar saliendo de su músculo
+  pitillo:{ rz:-.26, ry:2.75, wrist:[.012, -.072, -.006], fingers:[
+      { p:[[-.030, .012, 0], [-.042, .050, -.003], [-.047, .076, -.010], [-.049, .095, -.019]], out:[0, .3, 1], r:[.0128,.0108,.0117,.0096,.0102,.0085] },
+      { p:[[-.006, .020, .002], [-.008, .064, 0], [-.008, .094, -.009], [-.007, .115, -.020]], out:[0, .3, 1], r:[.0132,.0110,.0120,.0098,.0104,.0087] },
+      { p:[[.017, .014, -.001], [.023, .046, -.024], [.022, .030, -.046], [.019, .012, -.044]], out:[0, 0, -1], nail:0, r:[.0124,.0106,.0114,.0095,.0100,.0084] },
+      { p:[[.036, .001, -.006], [.044, .026, -.024], [.042, .013, -.042], [.037, .000, -.039]], out:[0, 0, -1], nail:0, r:[.0112,.0096,.0102,.0086,.0090,.0075] },
+    ], thumb:{ p:[[-.010, -.052, -.008], [-.046, -.024, -.010], [-.060, .006, -.018], [-.063, .030, -.027]], out:[-1, .1, .55], r:[.022,.0150,.0124,.0096], nail:.95 },
+    knob:.0085, arm:[[.012, -.072, -.006], [.004, -.118, -.004], [-.030, -.20, -.028], [-.085, -.31, -.085]],
+      lines:[[[-.040, -.006], [-.012, -.004], [.030, -.012]], [[-.040, -.012], [-.012, -.024], [.022, -.038]], [[-.034, -.012], [-.018, -.034], [-.012, -.062]]] },
+  // bocadillo: una mano en cada punta (la izquierda es esta en espejo), pulgar por delante y los demás dedos por detrás
+  bocata:{ wrist:[.136, -.074, .022], fingers:[
+      { p:[[.120, .010, -.022], [.103, .032, -.040], [.081, .041, -.038], [.063, .041, -.026]], nail:0 },
+      { p:[[.125, -.010, -.030], [.101, .004, -.053], [.077, .007, -.056], [.057, .007, -.051]], nail:0 },
+      { p:[[.125, -.030, -.028], [.102, -.022, -.051], [.080, -.020, -.053], [.063, -.019, -.048]], nail:0 },
+      { p:[[.122, -.047, -.018], [.103, -.046, -.040], [.087, -.044, -.044], [.072, -.042, -.041]], k:.88, nail:0 },
+    ], thumb:{ p:[[.122, -.066, .034], [.115, -.034, .051], [.093, -.017, .052], [.071, -.011, .048]], out:[.1, .55, 1], r:[.021, .0145, .0122, .0098], nail:.95 },
+    arm:[[.136, -.074, .022], [.160, -.108, .050], [.205, -.19, .105], [.26, -.29, .17]] },
 };
 
 const cache = {};
@@ -77,16 +78,18 @@ export function handModel(pose) {
   const P = POSES[pose], W = P.wrist, five = [...P.fingers, P.thumb];
   const bones = P.fingers.map(f => { // tres falanges con la articulación marcada
     const [a, b, c, d] = f.p, mid = (u, v) => u.map((n, i) => (n + v[i]) / 2);
-    return chain([a, mid(a, b), b, mid(b, c), c, d], F.map(r => r * (f.k ?? 1)));
+    return chain([a, mid(a, b), b, mid(b, c), c, d], f.r ?? F.map(r => r * (f.k ?? 1)));
   });
-  const thumb = chain([P.thumb.p[0], P.thumb.p[1], P.thumb.p[2], P.thumb.p[3]], [T[0], T[2], T[3], T[5]]);
+  const thumb = chain([P.thumb.p[0], P.thumb.p[1], P.thumb.p[2], P.thumb.p[3]], P.thumb.r ?? [T[0], T[2], T[3], T[5]]);
   const palm = [...P.fingers.map(f => chain([W, f.p[0]], [.019, .0132])), chain([W, P.thumb.p[1]], [.024, .0135])];
   const web = chain([P.thumb.p[1], P.fingers[0].p[0]], [.009, .009]); // la membrana entre pulgar e índice
+  const knobs = P.knob ? P.fingers.map((f, i) => chain([[f.p[0][0], f.p[0][1] - .002, f.p[0][2] + .005], [f.p[0][0], f.p[0][1] + .002, f.p[0][2] + .005]], [P.knob * (1 - i * .07), P.knob * (1 - i * .07)])) : [];
   const arm = chain(P.arm, [.0245, .027, .04, .049]);
   const f = (x, y, z) => {
     let p = arm(x, y, z); for (const c of palm) p = smin(p, c(x, y, z), .014);
     p = smin(p, web(x, y, z), .02);
     let d = 9; for (const c of bones) d = smin(d, c(x, y, z), .0035); d = smin(d, thumb(x, y, z), .003);
+    for (const c of knobs) p = smin(p, c(x, y, z), .004);
     return smin(p, d, .009);
   };
   const all = [...five.flatMap(a => a.p), ...P.arm];
@@ -95,18 +98,21 @@ export function handModel(pose) {
   const tips = five.map(a => a.p.at(-1)), knuckles = P.fingers.map(f => f.p[0]), joints = five.flatMap(a => [a.p[1], a.p[2]]);
   const near = (list, x, y, z, r) => { let k = 0; for (const t of list) k = Math.max(k, 1 - Math.hypot(x - t[0], y - t[1], z - t[2]) / r); return k; };
   const g = new THREE.Group();
-  g.add(mesh(f, min, max, .0027, (c, x, y, z) => { // yemas y nudillos sonrosados, pliegues en las articulaciones
+  g.add(mesh(f, min, max, .0022, (c, x, y, z) => { // yemas y nudillos sonrosados, pliegues en las articulaciones
     c.copy(skin).lerp(pink, Math.min(.75, near(tips, x, y, z, .022) * .8 + near(knuckles, x, y, z, .02) * .55 + near(joints, x, y, z, .016) * .35));
     const line = Math.max(0, Math.sin((x * .6 + y) * 1500)) ** 6; c.lerp(fold, near(joints, x, y, z, .0145) * line * .8);
+    if (P.lines && z < .004) { let k = 9; for (const L of P.lines) for (let i = 0; i < L.length - 1; i++) { const [ax, ay] = L[i], dx = L[i + 1][0] - ax, dy = L[i + 1][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); k = Math.min(k, Math.hypot(x - ax - dx * t, y - ay - dy * t)); } c.lerp(fold, Math.max(0, 1 - k / .0028) * .34); } // rayas de la palma
     const n = Math.sin(x * 910 + y * 370) * Math.sin(z * 830 - y * 540); c.multiplyScalar(1 + n * .035); // la piel no es lisa del todo
   }, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.6 })));
   const nail = new THREE.MeshStandardMaterial({ color:0xe9ad98, roughness:.24 }), V = v => new THREE.Vector3(...v);
-  for (const d of five) { // uñas sobre la última falange
+  for (const d of P.noNails ? [] : five) { // uñas sobre la última falange
+    if (d.nail === 0) continue;
     const a = V(d.p.at(-2)), b = V(d.p.at(-1)), along = b.clone().sub(a).normalize(), n = V(d.out ?? [0, .6, -1]); n.addScaledVector(along, -n.dot(along)).normalize();
-    const big = d === P.thumb ? 1.2 : 1, m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), nail);
+    const big = d === P.thumb ? d.nail ?? 1.2 : 1, m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), nail);
     m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(along, n), along, n)); m.scale.set(.0062 * big, .0088 * big, .0026);
     m.position.copy(b).addScaledVector(along, -.0035).addScaledVector(n, .0074 * big); g.add(m);
   }
+  g.rotation.set(0, P.ry ?? 0, P.rz ?? 0);
   return cache[pose] = g;
 }
 

@@ -29,16 +29,18 @@ function puffTexture() {
 
 export function createBreak(view, { beep, toast }) {
   const eat = new THREE.Group(), smoke = new THREE.Group(); view.add(eat, smoke);
-  const food = new THREE.Group(); food.position.set(-.006, -.002, 0); eat.add(food, handModel('bocata')); smoke.add(handModel('pitillo')); // se modelan al cargar, para no dar tirones jugando
-  const loaves = [0, 1, 2].map(n => bocadillo(n)); const loaf = n => { food.clear(); if (n < 3) food.add(loaves[n]); };
-  const cig = new THREE.Group(); cig.position.set(0, .037, -.017); cig.rotation.set(0, 0, -.45); cig.scale.setScalar(.7); smoke.add(cig);
-  const ember = new THREE.MeshStandardMaterial({ color:0x552211, emissive:0xff5a1a, emissiveIntensity:1 });
-  rod(cig, .0075, .0075, .095, paint(0xf7f5ee, .8), 0, .03, 0, 10); rod(cig, .0078, .0078, .032, paint(0xd99a55, .8), 0, -.033, 0, 10); ball(cig, .0078, ember, 0, .079, 0);
+  const food = new THREE.Group(); food.position.set(-.006, -.002, 0); const left = new THREE.Group(), mirror = handModel('bocata').clone(); mirror.scale.x = -1; mirror.position.x = -.018; left.add(mirror); eat.add(food, handModel('bocata'), left); smoke.add(handModel('pitillo')); // se modelan al cargar, para no dar tirones jugando
+  const loaves = [0, 1, 2].map(n => bocadillo(n)); const loaf = n => { food.clear(); left.visible = n < 3; left.position.x = [0, .022, .068, 0][n]; if (n < 3) food.add(loaves[n]); }; // la izquierda se corre según se muerde
+  const cig = new THREE.Group(); cig.scale.setScalar(.7); smoke.add(cig);
+  { const R = new THREE.Euler(0, 2.75, -.26), axis = new THREE.Vector3(-.26, .587, -.767).normalize(); // calculado para que apoye entre los dedos sin atravesarlos
+    cig.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis); cig.position.set(-.0315, .0643, -.0144).applyEuler(R); }
+  const ember = new THREE.MeshStandardMaterial({ color:0x3a1a0c, emissive:0xff4a0a, emissiveIntensity:1 });
+  rod(cig, .0075, .0075, .095, paint(0xf7f5ee, .8), 0, .03, 0, 10); rod(cig, .0078, .0078, .032, paint(0xd99a55, .8), 0, -.033, 0, 10); rod(cig, .0062, .0075, .008, ember, 0, .0815, 0, 10); rod(cig, .0045, .006, .009, paint(0x8d8a86, .95), 0, .09, 0, 8);
   eat.visible = smoke.visible = false;
   const tex = puffTexture(), puffs = Array.from({ length:40 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false, opacity:0 })); s.visible = false; view.add(s); return { s, t:1, life:1 }; });
   const puff = (x, y, z, size, life, vx, vy, vz, a) => { const p = puffs.find(p => !p.s.visible); if (!p) return; Object.assign(p, { t:0, life, size, vx, vy, vz, a }); p.s.position.set(x, y, z); p.s.visible = true; };
 
-  const LUNCH = 30, BITES = [7, 16, 25], SMOKE = 24, rest = new THREE.Vector3(.085, -.13, -.5), hold = new THREE.Vector3(.13, -.1, -.46), mouth = new THREE.Vector3(.02, -.135, -.34), tip = new THREE.Vector3();
+  const LUNCH = 30, BITES = [7, 16, 25], SMOKE = 24, rest = new THREE.Vector3(.012, -.108, -.5), hold = new THREE.Vector3(.12, -.058, -.46), mouth = new THREE.Vector3(.02, -.135, -.34), tip = new THREE.Vector3();
   const B = { mode:null, t:0, bites:0, wisp:0 };
   B.stop = () => { B.mode = null; eat.visible = smoke.visible = false; };
   B.lunch = done => {
