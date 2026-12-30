@@ -434,7 +434,15 @@ function runEggs(dt) {
 }
 // cuando quedan pocas, un haz de luz señala dónde están
 const beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(.035, .035, 3, 8, 1, true).translate(0, 1.5, 0), new THREE.MeshBasicMaterial({ color:0xffe36b, transparent:true, opacity:.5, depthWrite:false, side:THREE.DoubleSide }), 25); beams.frustumCulled = false; beams.count = 0; scene.add(beams);
-function pointLast() { let n = 0; const left = total(S.parcel) - S.taken[S.parcel]; if (left <= 25) for (const t of W.trees) if (t.parcel === S.parcel) for (const o of t.olives) if (o.state !== GONE && n < 25) { dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); beams.setMatrixAt(n++, dummy.matrix); } beams.count = n; beams.instanceMatrix.needsUpdate = true; }
+// borde dorado en las últimas 20: una aceituna algo mayor pintada solo por detrás
+const rims = new THREE.InstancedMesh(NEAR, new THREE.MeshBasicMaterial({ color:0xffc21f, side:THREE.BackSide, toneMapped:false }), 20); rims.frustumCulled = false; rims.count = 0; scene.add(rims);
+let last20 = [];
+function outline() {
+  let n = 0; for (const o of last20) { if (o.state === GONE) continue; const d = Math.hypot(o.x - P.pos.x, o.y - P.pos.y, o.z - P.pos.z); // de lejos el borde engorda para que se siga viendo
+    dummy.position.set(o.x, o.y, o.z); dummy.quaternion.copy(o.q); dummy.scale.setScalar(o.size * Math.min(2.6, 1.45 + Math.max(0, d - 4) * .09)); dummy.updateMatrix(); rims.setMatrixAt(n++, dummy.matrix); }
+  rims.count = n; rims.instanceMatrix.needsUpdate = true;
+}
+function pointLast() { let n = 0; last20 = total(S.parcel) - S.taken[S.parcel] <= 20 ? W.trees.filter(t => t.parcel === S.parcel).flatMap(t => t.olives.filter(o => o.state !== GONE)).slice(0, 20) : []; const left = total(S.parcel) - S.taken[S.parcel]; if (left <= 25) for (const t of W.trees) if (t.parcel === S.parcel) for (const o of t.olives) if (o.state !== GONE && n < 25) { dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); beams.setMatrixAt(n++, dummy.matrix); } beams.count = n; beams.instanceMatrix.needsUpdate = true; }
 
 // ---------- progreso ----------
 const total = p => W.trees.filter(t => t.parcel === p).length * (PER_GROUND + PER_BRANCH);
@@ -593,7 +601,7 @@ function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segun
   hand.position.set(x + bx + buzz, y + by - (sweep ? k * .1 : 0), z + (sweep ? k * .16 : 0)); hand.rotation.set(rx - (whip ? k * .42 : sweep ? k * .12 : 0) + buzz, 0, rz + (whip ? k * .22 : 0));
   hand.traverse(o => { if (o.name === 'dedo' && using) o.rotation.z = Math.sign(o.rotation.z) * (.38 + Math.sin(performance.now() / 28) * .22); if (o.name === 'rueda' && P.swing) o.rotation.x -= dt * 14; });
   rato.update(dt); hand.visible = !P.driving && !rato.mode;
-  runBots(dt); PH.step(dt); runOlives(dt); runFlyers(dt); W.update(dt, P.pos);
+  runBots(dt); PH.step(dt); runOlives(dt); outline(); runFlyers(dt); W.update(dt, P.pos);
   pile.count = Math.round(520 * Math.min(1, S.sold / 2600));
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
@@ -615,4 +623,4 @@ requestAnimationFrame(loop);
 
 // para probar desde la consola
 $('play').disabled = false; $('play').textContent = 'Jugar';
-window.__game = { rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, beams, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
+window.__game = { rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, beams, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
