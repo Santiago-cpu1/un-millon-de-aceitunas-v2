@@ -1,7 +1,7 @@
 // Servidor para jugar en local. Solo escucha en este ordenador y solo sirve los archivos del juego.
 const http=require('http'),fs=require('fs'),path=require('path');
 const PORT=+process.env.PORT||5179, PUBLIC=/^\/(index\.html|style\.css|(src|lib)\/[\w./-]+)$/;
-const types={'.wasm':'application/wasm','.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf'};
+const types={'.wasm':'application/wasm','.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.jpg':'image/jpeg'};
 http.createServer((req,res)=>{
   const no=c=>{res.writeHead(c);res.end(String(c));};
   if(![`localhost:${PORT}`,`127.0.0.1:${PORT}`].includes(req.headers.host))return no(403); // otra web no puede hacerse pasar por esta
