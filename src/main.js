@@ -519,7 +519,7 @@ function applyUpgrades() {
 
 // ---------- HUD ----------
 // el marcador sigue el tiempo, no las aceitunas: las primeras cosechas cuestan mucho más que las últimas
-const MAPA = [[0,0],[.006,.02],[.024,.05],[.059,.1],[.092,.15],[.134,.2],[.214,.3],[.295,.4],[.387,.5],[.496,.6],[.62,.7],[.689,.75],[.756,.8],[.883,.9],[.942,.95],[1,1]];
+const MAPA = [[0,0],[.008,.02],[.035,.05],[.078,.1],[.111,.15],[.147,.2],[.225,.3],[.289,.4],[.372,.5],[.457,.6],[.562,.7],[.623,.75],[.695,.8],[.847,.9],[.925,.95],[1,1]];
 function percent() {
   let all = 0, done = 0; PARCELS.forEach((_, p) => { all += total(p); done += p < S.parcel ? total(p) : p === S.parcel ? S.taken[p] : 0; });
   
