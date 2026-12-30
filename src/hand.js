@@ -1,7 +1,7 @@
 // Mano derecha y bocadillo: una sola superficie lisa sacada de formas suaves (surface nets).
 import * as THREE from 'three';
 
-function mesh(f, min, max, h, color, mat) { // f(x,y,z) < 0 es dentro
+export function mesh(f, min, max, h, color, mat) { // f(x,y,z) < 0 es dentro
   const n = min.map((m, i) => Math.ceil((max[i] - m) / h) + 1), [nx, ny, nz] = n, val = new Float32Array(nx * ny * nz), id = (x, y, z) => x + nx * (y + ny * z);
   for (let bz = 0; bz < nz; bz += 4) for (let by = 0; by < ny; by += 4) for (let bx = 0; bx < nx; bx += 4) { // por bloques: lejos de la superficie no hace falta afinar
     const v = f(min[0] + (bx + 1.5) * h, min[1] + (by + 1.5) * h, min[2] + (bz + 1.5) * h), far = Math.abs(v) > h * 8;
@@ -36,9 +36,9 @@ function mesh(f, min, max, h, color, mat) { // f(x,y,z) < 0 es dentro
   return new THREE.Mesh(g, mat);
 }
 
-const smin = (a, b, k) => { const t = Math.max(0, Math.min(1, .5 + .5 * (b - a) / k)); return b + (a - b) * t - k * t * (1 - t); };
+export const smin = (a, b, k) => { const t = Math.max(0, Math.min(1, .5 + .5 * (b - a) / k)); return b + (a - b) * t - k * t * (1 - t); };
 // cadena de falanges: puntos y radio en cada punto
-const chain = (pts, rad) => {
+export const chain = (pts, rad) => {
   const S = pts.slice(1).map((b, i) => { const a = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; return { ax:a[0], ay:a[1], az:a[2], dx, dy, dz, l:dx * dx + dy * dy + dz * dz, r:rad[i], dr:rad[i + 1] - rad[i] }; });
   return (x, y, z) => {
     let d = 9;

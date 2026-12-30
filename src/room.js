@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { paint, textured, rbox, rod, ball, lathe, METAL, DARK, WOOD } from './models.js';
 import { sign } from './world.js';
+import { person, SOTERO_LOOK, GORDO_LOOK, CUENTAS_LOOK } from './people.js';
 
 export const SLOT = { x:6, z:18.45 }; // donde está la máquina
+export const PAISANOS = []; // para no dibujarlos desde lejos
 export const SOTERO = { x:8.5, z:17.95 }; // sentado a la mesa, de cara a la puerta
 
 function panel(w, h, draw, pw, ph, glow = 0) {
@@ -47,11 +49,6 @@ function barrel(scene, solid, x, z) { // barril de madera abierto, hasta arriba
   olives(scene, x, .68, z, .18); solid(x, .37, z, .28, .37, .28);
 }
 
-const Y = new THREE.Vector3(0, 1, 0);
-function limb(p, a, b, r, mat) { // tramo redondeado entre dos puntos
-  const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), m = new THREE.Mesh(new THREE.CapsuleGeometry(r, d.length(), 4, 12), mat);
-  m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.castShadow = m.receiveShadow = true; p.add(m); return m;
-}
 const place = (scene, x, z, turn) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = turn; scene.add(g); return g; }; // turn = hacia dónde mira
 
 function chair(scene, solid, x, z, turn) {
@@ -60,21 +57,6 @@ function chair(scene, solid, x, z, turn) {
   for (const a of [-.18, .18]) { for (const b of [-.17, .17]) rbox(g, .05, .44, .05, w, a, .22, b, .01); rbox(g, .05, .52, .05, w, a, .72, -.18, .01); }
   for (const y of [.74, .92]) rbox(g, .4, .09, .035, w, 0, y, -.18, .012);
   solid(x, .45, z, .22, .45, .22);
-}
-
-function person(scene, x, z, turn, shirt, cap, hair = 0x8c8a86, moustache = true) { // paisano sentado, con las manos en la mesa
-  const g = place(scene, x, z, turn), skin = paint(0xd79566, .65), cloth = paint(shirt, .85), legs = paint(0x3d4450, .9), hat = paint(cap, .9), hr = paint(hair, .9), black = paint(0x1c1512, .4);
-  const torso = lathe(g, [[0, .47], [.165, .48], [.17, .62], [.195, .86], [.165, 1.0], [.075, 1.07], [0, 1.08]], cloth, 0, 0, -.02, 24); torso.scale.z = .72;
-  for (const s of [-1, 1]) {
-    limb(g, [s * .09, .53, -.02], [s * .11, .53, .3], .072, legs); limb(g, [s * .11, .52, .31], [s * .11, .1, .34], .058, legs); rbox(g, .11, .08, .2, black, s * .11, .06, .39, .035);
-    limb(g, [s * .17, .97, -.02], [s * .25, .79, .1], .056, cloth); limb(g, [s * .25, .79, .1], [s * .13, .85, .36], .046, cloth); ball(g, .045, skin, s * .12, .85, .41);
-    ball(g, .03, skin, s * .128, 1.22, 0); ball(g, .016, black, s * .045, 1.245, .115); limb(g, [s * .025, 1.278, .118], [s * .072, 1.274, .105], .009, hr);
-    if (moustache) limb(g, [0, 1.175, .125], [s * .06, 1.163, .108], .016, hr);
-  }
-  rod(g, .05, .055, .08, skin, 0, 1.09, 0); ball(g, .128, skin, 0, 1.22, 0); ball(g, .028, skin, 0, 1.21, .128);
-  if (!moustache) limb(g, [-.03, 1.162, .114], [.03, 1.162, .114], .006, paint(0x9c4a3c, .6));
-  ball(g, .122, hr, 0, 1.232, -.022);
-  const top = ball(g, .14, hat, 0, 1.33, -.012); top.scale.set(1.06, .42, 1.08); rbox(g, .15, .022, .08, hat, 0, 1.318, .12, .01); ball(g, .016, hat, 0, 1.395, -.012); // la boina
 }
 
 function sheet(scene, x, y, z, turn) { // un papel escrito encima de la mesa
@@ -93,7 +75,7 @@ function office(scene, solid) { // la mesa de los socios, con sus cuentas
   for (const [i, c] of [0x2f6a3f, 0xa8352c, 0x24517a].entries()) rbox(scene, .07, .3, .24, paint(c, .6), x - .6 + i * .078, Y0 + .15, z + .16, .008); // archivadores
   rod(scene, .08, .09, .02, DARK(), x - .28, Y0 + .01, z + .2); rod(scene, .012, .012, .3, METAL(), x - .28, Y0 + .16, z + .2); rod(scene, .05, .1, .1, paint(0x2f6a3f, .35), x - .28, Y0 + .32, z + .2); // flexo
   rbox(scene, .13, .03, .18, DARK(), x + .2, Y0 + .012, z + .2, .008); rod(scene, .008, .008, .16, paint(0x1f4fa0, .3), x + .06, Y0 + .012, z - .16).rotation.z = Math.PI / 2;
-  chair(scene, solid, x - .05, z + .65, Math.PI); person(scene, x - .05, z + .65, Math.PI, 0xd9d2bd, 0x4a3b2c, 0x3b2a1e, false); // quien lleva las cuentas
+  chair(scene, solid, x - .05, z + .65, Math.PI); PAISANOS.push(person(scene, x - .05, z + .65, Math.PI, CUENTAS_LOOK)); // quien lleva las cuentas
   chair(scene, solid, x + .25, z - .75, -.25); // la silla de las visitas
 }
 
@@ -121,8 +103,8 @@ export function buildRoom(scene, solid, wallM) {
   solid(tx, .4, tz, .53, .4, .38);
   lathe(scene, [[0, 0], [.07, 0], [.085, .09], [.03, .18], [.022, .24], [.028, .25]], paint(0x3f7a3a, .12, .2), tx - .26, .805, tz - .04, 20); rod(scene, .035, .03, .08, paint(0xe8e1d0, .2), tx + .28, .845, tz - .14);
   lathe(scene, [[0, 0], [.07, 0], [.11, .045], [.095, .045]], paint(0xb06a3c, .5), tx + .02, .805, tz - .1, 24); olives(scene, tx + .02, .83, tz - .1, .075);
-  chair(scene, solid, SOTERO.x, SOTERO.z, Math.PI); person(scene, SOTERO.x, SOTERO.z, Math.PI, 0x5d7331, 0x2b2b2e); // Sotero
-  chair(scene, solid, tx + .78, tz, -Math.PI / 2); person(scene, tx + .78, tz, -Math.PI / 2, 0x8a3b32, 0x5a5348, 0x55504a);
+  chair(scene, solid, SOTERO.x, SOTERO.z, Math.PI); PAISANOS.push(person(scene, SOTERO.x, SOTERO.z, Math.PI, SOTERO_LOOK)); // Sotero
+  chair(scene, solid, tx + .86, tz, -Math.PI / 2); PAISANOS.push(person(scene, tx + .86, tz, -Math.PI / 2, GORDO_LOOK));
   chair(scene, solid, tx - .8, tz + .05, Math.PI / 2 + .25); chair(scene, solid, tx - .1, tz - .72, .15);
   office(scene, solid);
   for (const [bx, bz] of [[2.32, 18.45], [2.93, 18.52], [2.3, 17.83], [9.62, 18.45]]) barrel(scene, solid, bx, bz);

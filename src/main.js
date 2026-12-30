@@ -6,7 +6,7 @@ import { createPhysics } from './physics.js';
 import { icon, ICONS } from './icons.js';
 import { createCoop } from './coop.js';
 import { createMusic } from './music.js';
-import { SLOT, SOTERO } from './room.js';
+import { SLOT, SOTERO, PAISANOS } from './room.js';
 import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
 
@@ -661,7 +661,7 @@ function frame(dt, paint = true) { // si va por debajo de 20 imágenes por segun
   runBots(dt); PH.step(dt); runOlives(dt); outline(); runFlyers(dt); W.update(dt, P.pos);
   T.heap.count = Math.round(420 * Math.min(1, T.load / trailerCap(S.lvl.trCap)));
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
-  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : S.keyReady ? 'La llave está en la cajita, al lado del remolque' : S.hasKey ? 'Con la llave, abre la cancela del final de la finca' : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
+  if ((slow += dt) > .12) { slow = 0; progress(); pointLast(); hud(); lod(); fillHeaps(); for (const g of PAISANOS) g.visible = Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) < 16; const c = context(); $('hint').textContent = !playing() && $('start').classList.contains('hidden') ? 'Haz clic para seguir' : c ? c.text : rato.hint() ? rato.hint() : S.keyReady ? 'La llave está en la cajita, al lado del remolque' : S.hasKey ? 'Con la llave, abre la cancela del final de la finca' : !S.taken.some(n => n) && !S.money ? 'Coge aceitunas del suelo: apunta y mantén clic' : S.bag >= bagCap() ? 'Vas lleno: échalas al remolque' : ZONE_TXT[zoneAt(P.pos.z)]; }
   if (!paint) return;
   if (tick++ % Q.shadow === 0) renderer.shadowMap.needsUpdate = true;
   renderer.clear(); renderer.render(scene, camera); if (!P.driving && (S.tool !== 'manos' || rato.visible())) { renderer.clearDepth(); renderer.render(view, viewCam); }
