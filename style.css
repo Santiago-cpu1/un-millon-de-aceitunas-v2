@@ -113,6 +113,9 @@ body{font-weight:700;text-rendering:optimizeLegibility;-webkit-font-smoothing:an
 .touch #start p span{flex:1;max-width:150px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border-radius:14px;background:#2b1505c9;border:2px solid #e0a456;font-size:12px;text-shadow:none}
 .touch #start p .ico{width:30px;height:30px}
 .touch:has(#start:not(.hidden)) #hud{display:none}
+/* mientras carga: cielo y tierra de fondo, y sin las teclas de PC */
+.touch #start:has(#play:disabled){background:linear-gradient(#4d86ad,#a9d8ee 46%,#7fae3c 46.3%,#6b4526 64%,#2a1608)}
+.touch #start{overflow-x:hidden}.touch #start p{min-height:84px;max-width:100%;overflow:hidden}.touch body:not(.touch) #start p{visibility:hidden}
 @media (orientation:portrait){.touch #start .menu{margin:0;min-height:100%;justify-content:space-between}.touch #start h1{margin-top:7vh}.touch #start #play{margin:auto 0 18px;padding:18px 0}.touch #start p{width:100%}}
 /* mejoras en móvil: a pantalla completa y sin zoom; lo que no quepa se desplaza, nunca se corta */
 .touch #panel{align-items:stretch;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
