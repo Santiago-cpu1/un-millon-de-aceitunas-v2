@@ -118,11 +118,11 @@ export function buildWorld(scene, renderer) {
     for (const [geo, m] of [[v.trunk, barkM], [v.leaf, leafM]]) { const k = new THREE.Mesh(geo, m); k.castShadow = k.receiveShadow = true; k.matrixAutoUpdate = false; g.add(k); }
     g.updateMatrix(); g.matrixAutoUpdate = false; t.leafs = g.children[1]; t.lodGeo = [v.leaf, far.leaf];
     const c = Math.cos(t.rot), s = Math.sin(t.rot); t.tips = v.tips.map(p => [t.x + p[0] * c + p[2] * s, p[1], t.z - p[0] * s + p[2] * c]); trunks.push({ x:t.x, z:t.z, r:.48, h:1.5 });
-    const nc = document.createElement('canvas'); // fardo de malla
-    if (!t.v && !buildWorld.net) { nc.width = nc.height = 64; const q = nc.getContext('2d'); q.fillStyle = '#2f8f4e'; q.fillRect(0, 0, 64, 64); q.strokeStyle = '#1c6636'; q.lineWidth = 5; for (let i = 0; i <= 64; i += 16) { q.beginPath(); q.moveTo(i, 0); q.lineTo(i, 64); q.moveTo(0, i); q.lineTo(64, i); q.stroke(); } const x = new THREE.CanvasTexture(nc); x.colorSpace = THREE.SRGBColorSpace; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(26, 26); buildWorld.net = new THREE.MeshStandardMaterial({ map:x, roughness:.8, side:THREE.DoubleSide }); }
   }
-  buildWorld.net ??= paint(0x2f8f4e, .8);
-  for (const t of trees) { const n = new THREE.PlaneGeometry(6, 6, 24, 24); n.rotateX(-Math.PI / 2); for (let i = 0, p = n.attributes.position; i < p.count; i++) p.setY(i, .018 + Math.max(0, Math.sin(p.getX(i) * 4 + t.x) * Math.sin(p.getZ(i) * 3.3 + t.z)) * .02); n.computeVertexNormals(); const net = new THREE.Mesh(n, buildWorld.net); net.position.set(t.x, 0, t.z); net.rotation.y = t.rot; net.visible = false; net.receiveShadow = true; scene.add(net); t.net = net; }
+  // paños: tela verde con trama, borde irregular y pliegues. Cuatro formas que se comparten entre todos los olivos
+  buildWorld.net ??= netCloth();
+  const nets = [0, 1, 2, 3].map(netShape);
+  for (const t of trees) { const net = new THREE.Mesh(nets[t.v], buildWorld.net); net.position.set(t.x, 0, t.z); net.rotation.y = t.rot; net.visible = false; net.receiveShadow = true; scene.add(net); t.net = net; }
   // olivos del vecino, en hileras por las lomas
   const rows = []; for (let i = 0; i < 1500 * LONG && rows.length < 300 * LONG; i++) { const x = Math.round(rand(-110, 110) / 7.5) * 7.5, z = Math.round(rand(Z0 - 62, 85) / 7.5) * 7.5; if (x > X0 - 4 && x < X1 + 4 && z > Z0 - 5 && z < Z1 + 8) continue; if (rows.some(r => r.x === x && r.z === z)) continue; rows.push({ x, z, p:[x + rand(-.7, .7), heightAt(x, z) - .1, z + rand(-.7, .7)], r:[0, rand(0, 6), 0], s:[1, 1, 1].map(() => rand(.95, 1.4)) }); }
   const farLeaf = leafMaterial(leafTex, 0xf0f5dc); chunked(far.leaf, farLeaf, rows, false); chunked(new THREE.CylinderGeometry(.25, .45, 2, 7).translate(0, .9, 0), barkM, rows, false);
@@ -203,4 +203,42 @@ export function buildWorld(scene, renderer) {
   return { moveDump, remolques, box, lid, setGrass(n) { gg.instanceCount = n; }, colliders, trunks, trees, gates, stands, dump, sun, eggs,
     update(dt, p) { wind.value += dt; scene.backgroundRotation.y += dt * .0025; cam.value.copy(p); const s = 2, x = Math.round(p.x / s) * s, z = Math.round(p.z / s) * s; sun.position.set(x + 22, 40, z + 17); sun.target.position.set(x, 0, z); sun.target.updateMatrixWorld();
       for (const g of gates) { const cerca = Math.abs(g.col.z - p.z) < 75; for (const l of g.leafs) l.visible = cerca; g.a = (g.a || 0) + ((g.open ? 1.75 : 0) - (g.a || 0)) * Math.min(1, dt * 2.5); g.chain.visible = cerca && !g.open; for (const l of g.leafs) l.rotation.y = -l.userData.s * g.a; } } };
+}
+
+function netShape(k) {
+  const RINGS = 22, SEG = 112, pos = [], uv = [], col = [], idx = [], a = k * 1.9;
+  for (let r = 0; r <= RINGS; r++) for (let j = 0; j <= SEG; j++) {
+    const th = j / SEG * Math.PI * 2, u = r / RINGS;
+    const edge = 3.02 + .2 * Math.sin(3 * th + a) + .13 * Math.sin(5 * th + a * 2.3) + .06 * Math.sin(13 * th + a * 3.1); // contorno nada recto
+    const d = u * edge, x = Math.cos(th) * d, z = Math.sin(th) * d;
+    const ridge = Math.pow(Math.max(0, Math.sin(th * 11 + d * 1.7 + a + Math.sin(d * 2.6) * .8)), 4) * Math.min(1, d / 1.2); // arrugas que salen del tronco
+    const bump = Math.sin(x * 4.3 + a) * Math.sin(z * 3.7 + a * 2) + .5 * Math.sin((x + z) * 7.1 + a);
+    const hem = u > .9 ? (u - .9) * 10 : 0; // el borde queda recogido y levantado
+    const y = Math.max(.012, .022 + ridge * .032 + bump * .009 + hem * (.035 + .025 * Math.sin(17 * th + a)));
+    pos.push(x, y, z); uv.push(x / 1.1, z / 1.1);
+    const shade = Math.min(1.35, Math.max(.6, .9 + ridge * .42 + bump * .11 - hem * .12 + (r === RINGS ? -.18 : 0)));
+    col.push(shade, shade, shade);
+    if (r < RINGS && j < SEG) { const p = r * (SEG + 1) + j, q = p + SEG + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+function netCloth() {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  g.fillStyle = '#2f8a4c'; g.fillRect(0, 0, N, N);
+  // manchas suaves de tela usada, repetidas en los bordes para que no se note la junta
+  for (let i = 0; i < 40; i++) { const x = rnd() * N, y = rnd() * N, r = 14 + rnd() * 34, tone = rnd() < .5 ? '12,48,26' : '110,170,110';
+    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); gr.addColorStop(0, `rgba(${tone},.22)`); gr.addColorStop(1, `rgba(${tone},0)`); g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2); } }
+  // trama: hilos en las dos direcciones, ninguno igual a otro
+  for (let i = 0; i < N; i += 8) for (let j = 0; j < N; j += 8) {
+    const over = ((i + j) / 8) % 2, w = 5 + rnd() * 2, x = i + rnd() * 1.5, y = j + rnd() * 1.5;
+    g.fillStyle = `rgba(${rnd() < .5 ? '150,205,140' : '105,175,115'},${.18 + rnd() * .22})`; over ? g.fillRect(x, y + 2, w, 3) : g.fillRect(x + 2, y, 3, w);
+    g.fillStyle = `rgba(8,40,22,${.3 + rnd() * .3})`; g.fillRect(x + 5, y + 5, 2.5, 2.5);
+  }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4;
+  const bump = new THREE.CanvasTexture(c); bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map, bumpMap:bump, bumpScale:1.4, vertexColors:true, roughness:.86, side:THREE.DoubleSide });
 }
