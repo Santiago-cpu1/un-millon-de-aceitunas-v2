@@ -1,10 +1,10 @@
 // Decorado y piezas de los easter eggs: talega tras dos piedras, llave y arcón, espantapájaros, caja de galletas y aceituna de oro.
 import * as THREE from 'three';
-import { PARCELS } from './data.js';
+import { rowZ } from './data.js';
 import { paint, textured, WOOD, METAL, rbox, rod, lathe, ball, tube, rockGeo } from './models.js';
 
 // cada secreto en una finca distinta, entre dos filas de olivos
-const between = (p, k) => +(PARCELS[p].z0 - PARCELS[p].head - k * (PARCELS[p].z0 - PARCELS[p].head - PARCELS[p].z1) / PARCELS[p].rows).toFixed(1);
+const between = (p, k) => +rowZ(p, k).toFixed(1);
 export const CROW = { x:3.3, z:between(3, 1) }, CROSS = { x:3.3, z:between(7, 3) }, HUT = { x:-16.4, z:between(11, 4) };
 const GOLD = () => paint(0xf5b82e, .22, .8), SACK = () => textured('plaster', 0xc79a5e, .95);
 export function sack() {

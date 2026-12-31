@@ -57,7 +57,12 @@ export const trailerCap = l => [2000,3500,6000,10000,16000,25000][l];
 const NAMES = ['La Era','El Llano','La Membrilleja','Cuarto Alto','La Puebla','Las 700','El Cerro','Chalé de Masi','El Cerrillo','Cufraca','El de Abajo','La Dehesa','El Pozo','La Cañada','La Hoya','El Ventorro','La Vega','El Majuelo','La Abuela','Las 3000'];
 const ROWS = [1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,14,14,14,15,15];
 const VALUE = [1,2,2,3,3,4,4,5,6,7,8,9,10,11,12,13,14,15,16,18];
+// desde la finca 10 hay una calle a media finca con un segundo remolque, para que el paseo no se haga eterno
+const CALLE = 8;
 let top = -2;
-export const PARCELS = NAMES.map((name, i) => { const rows = ROWS[i], cols = i < 4 ? 4 : 5, head = i ? 7 : 0, z0 = top, z1 = top -= Math.max(26, Math.round(rows * 6.8 + 6)) + head; // head: franja de entrada para el remolque
-  return { name, z0, z1, head, rows, cols, value:VALUE[i], dumpZ:i ? z0 - 3.4 : 3 }; });
+export const PARCELS = NAMES.map((name, i) => { const rows = ROWS[i], cols = i < 4 ? 4 : 5, head = i ? 7 : 0, lane = i >= 9 ? Math.round(rows * .6) + 1 : 0, z0 = top, z1 = top -= Math.max(26, Math.round(rows * 6.8 + 6)) + head + (lane ? CALLE : 0); // head: franja de entrada para el remolque
+  const step = (z0 - head - z1 - (lane ? CALLE : 0)) / rows;
+  return { name, z0, z1, head, rows, cols, lane, step, value:VALUE[i], dumpZ:i ? z0 - 3.4 : 3, midZ:lane ? z0 - head - lane * step - CALLE / 2 : null }; });
+// la z que queda k filas adentro de una finca, contando con la calle
+export const rowZ = (i, k) => { const p = PARCELS[i]; return p.z0 - p.head - k * p.step - (p.lane && k > p.lane ? CALLE : 0); };
 export const UNLOCK_AT = 1;

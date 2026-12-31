@@ -351,7 +351,7 @@ function steer(b, x, z, dt, stop) {
     for (let i = 0; i < PARCELS.length - 1; i++) { const gz = PARCELS[i].z1, past = (p.z - gz) * dir; if ((z - gz) * dir > 0 && (past < 0 || past < .9 && Math.abs(p.x) < 2.1) && (gate === null || Math.abs(p.z - gz) < Math.abs(p.z - gate))) gate = gz; }
     if (gate !== null) { const lined = Math.abs(p.x - lane) < .4 || (p.z - gate) * dir > -.9 && Math.abs(p.x) < 2; x = lane; z = gate + dir * (lined ? 1.5 : -1.5); }
   }
-  for (const q of W.remolques) { // rodea el remolque por el lado más corto en vez de empujarlo
+  for (const { m:q } of W.dumps) { // rodea el remolque por el lado más corto en vez de empujarlo
     const c = q.position; if (Math.abs(c.z - p.z) > 9 || c.z < PARCELS[S.parcel].z1 || Math.hypot(x - c.x, z - c.z) < 1) continue;
     const X0 = c.x - 3.7, X1 = c.x + 3.5, H = 1.6, ex = x - p.x, ez = z - p.z; let lo = 0, hi = 1;
     for (const [o, e, a, b] of [[p.x, ex, X0, X1], [p.z, ez, c.z - H, c.z + H]]) { if (Math.abs(e) < 1e-6) { if (o <= a || o >= b) hi = -1; continue; } const u = (a - o) / e, v = (b - o) / e; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v)); }
@@ -381,7 +381,8 @@ function runBots(dt) {
           continue;
         }
       }
-      if (b.load && steer(b, W.dump.x, W.dump.z, dt, 2.45)) { pour(b.g.position.clone().setY(1.1), b.load); sell(b.load, b.value); b.load = 0; b.value = 0; }
+      const d = b.load ? robotDump(b.g.position) : null;
+      if (d && steer(b, d.x, d.z, dt, 2.45)) { pour(b.g.position.clone().setY(1.1), b.load); sell(b.load, b.value); b.load = 0; b.value = 0; }
     } else {
       const t = b.target?.olives.some(o => o.state === BRANCH) ? b.target
         : (b.target = W.trees.filter(t => t.parcel <= S.parcel && !bots.some(x => x !== b && x.target === t) && t.olives.some(o => o.state === BRANCH))
@@ -413,11 +414,13 @@ for (let i = 0; i < 420; i++) { dummy.position.set(rand(-.73, .73), .72 + i / 42
 // un montón por remolque: un bloque que crece y una capa de aceitunas encima, copetuda al llenarse
 const TOPN = 620, topM = new THREE.InstancedMesh(NEAR, T.heap.material, TOPN), massG = new THREE.BoxGeometry(3.22, 1, 1.9).translate(0, .5, 0), massM = new THREE.MeshStandardMaterial({ color:0x24131c, roughness:.6 });
 for (let i = 0; i < TOPN; i++) { const x = rand(-1.55, 1.55), z = rand(-.9, .9); dummy.position.set(x, rand(-.02, .05) + .2 * Math.max(0, 1 - (x / 1.6) ** 2) * Math.max(0, 1 - (z / .95) ** 2), z); dummy.rotation.set(rand(0, 6), rand(0, 6), 0); dummy.scale.setScalar(1.45); dummy.updateMatrix(); topM.setMatrixAt(i, dummy.matrix); }
-const heaps = W.remolques.map(r => { const mass = new THREE.Mesh(massG, massM), top = new THREE.InstancedMesh(NEAR, T.heap.material, TOPN); top.instanceMatrix = topM.instanceMatrix; mass.position.y = .72; mass.receiveShadow = top.receiveShadow = true; mass.visible = top.visible = false; top.frustumCulled = false; r.add(mass, top); return { mass, top }; });
+const heaps = W.dumps.map(({ m:r, p }) => { const mass = new THREE.Mesh(massG, massM), top = new THREE.InstancedMesh(NEAR, T.heap.material, TOPN); top.instanceMatrix = topM.instanceMatrix; mass.position.y = .72; mass.receiveShadow = top.receiveShadow = true; mass.visible = top.visible = false; top.frustumCulled = false; r.add(mass, top); return { mass, top, p }; });
 function fillHeaps() {
-  heaps.forEach((h, p) => { const f = p < S.parcel ? 1 : p === S.parcel ? Math.min(1, S.taken[p] / total(p)) : 0; h.mass.visible = h.top.visible = f > 0; h.mass.scale.y = .02 + f * .72; h.top.position.y = .74 + f * .72; h.top.count = Math.ceil(TOPN * Math.min(1, .08 + f * 4)); });
+  heaps.forEach(h => { const p = h.p, f = p < S.parcel ? 1 : p === S.parcel ? Math.min(1, S.taken[p] / total(p)) : 0; h.mass.visible = h.top.visible = f > 0; h.mass.scale.y = .02 + f * .72; h.top.position.y = .74 + f * .72; h.top.count = Math.ceil(TOPN * Math.min(1, .08 + f * 4)); });
 }
-const nearDump = from => W.remolques.slice(0, S.parcel + 1).map(r => r.position).reduce((a, b) => Math.abs(b.z - from.z) < Math.abs(a.z - from.z) ? b : a); // el remolque que tengas más cerca
+const closestDump = (from, list) => list.map(d => d.m.position).reduce((a, b) => Math.abs(b.z - from.z) < Math.abs(a.z - from.z) ? b : a);
+const nearDump = from => closestDump(from, W.dumps.filter(d => d.p <= S.parcel)); // el remolque que tengas más cerca
+const robotDump = from => closestDump(from, W.dumps.filter(d => d.p === S.parcel)); // los robots no se van a otra finca a descargar
 T.a = PH.actor(PH.cuboid(.95, .7, 1.54), 0, .75, 0); T.b = PH.actor(PH.cuboid(1.05, .6, 1.09), 0, .75, 0);
 const hitch = (p, y) => [p.x - Math.sin(y) * 1.25, p.z - Math.cos(y) * 1.25];
 const center = (p, y, k) => [p.x + Math.sin(y) * k, p.z + Math.cos(y) * k];
@@ -750,7 +753,7 @@ function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y m�
 }
 setQuality(TOUCH ? 2 : 4);
 // tu finca se ve entera, con sus aceitunas, estés donde estés; las demás solo de cerca
-function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = netOn(t) && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
+function lod() { for (const { m:r } of W.dumps) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = netOn(t) && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
 if (FINCA) P.teleport(0, W.dump.z - 1.5);
 lod();
 function frame(dt, paint = true) {

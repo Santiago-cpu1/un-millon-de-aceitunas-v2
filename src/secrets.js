@@ -1,9 +1,9 @@
 // Un secreto por finca (en alguna, dos): minijuegos y tesoros. Los cinco primeros, más antiguos, están en eggs.js.
 import * as THREE from 'three';
-import { PARCELS } from './data.js';
+import { PARCELS, rowZ } from './data.js';
 import { paint, textured, WOOD, METAL, rbox, rod, lathe, ball, tube, rockGeo } from './models.js';
 
-const row = (p, k) => { const q = PARCELS[p], a = q.z0 - q.head; return +(a - k * (a - q.z1) / q.rows).toFixed(1); };
+const row = (p, k) => +rowZ(p, k).toFixed(1);
 // finca (contando desde 0), sitio, premio y lo que se lee al acercarse por primera vez
 export const SECRETS = {
   liebre:  { p:1,  x:0,    z:row(1, 1),  euros:800,   aviso:'Algo se mueve entre la hierba… ¡una liebre!' },
