@@ -202,3 +202,12 @@ body.pelea #t-ui>div:not(#t-coger){display:none!important}
 #fin .gracias{max-width:340px;margin:0 auto 10px}
 
 body.touch:not(.cine) #jTexto{bottom:auto;top:56px;left:22%;right:22%}
+
+/* el móvil encontrado en la finca 6 */
+#telefono{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,#1a120866,#0c0805e0);backdrop-filter:blur(6px);font-family:Nunito,sans-serif}
+#telefono .tel{box-sizing:border-box;width:min(270px,88vw);max-height:96vh;padding:18px 18px 12px;border-radius:30px;border:7px solid #17191d;background:linear-gradient(170deg,#1d3d5c,#0e1d2e);color:#fff;text-align:center;box-shadow:0 18px 50px #000a}
+#telefono small{font-size:14px;font-weight:700}#telefono p{margin:8px 0 0;font-size:12px;opacity:.8}
+#telefono .pts{display:flex;justify-content:center;gap:12px;margin:10px 0 12px}#telefono .pts i{width:32px;height:32px;border-radius:50%;border:3px solid var(--c);font:800 19px/32px Nunito,sans-serif;font-style:normal}
+#telefono .kb{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}#telefono button{height:min(50px,12.5vh);border:0;border-radius:14px;background:#ffffff22;color:#fff;font:800 20px Nunito,sans-serif;cursor:pointer;touch-action:manipulation}#telefono button:active{background:#ffffff55}
+#reto{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:4;padding:8px 18px;border-radius:14px;border:2px solid #e0a456;background:#4a2710f2;color:#fff6d8;font:700 17px Fredoka,Nunito,sans-serif;white-space:nowrap;pointer-events:none;opacity:0}#reto.on{opacity:1}
+body:has(:is(#panel,#coop,#fin):not(.hidden)) #reto{display:none}

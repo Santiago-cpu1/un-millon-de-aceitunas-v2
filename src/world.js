@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PARCELS, TOOLS } from './data.js';
 import { sprig, noise } from './textures.js';
 import { tex, paint, textured, METAL, DARK, WOOD, rbox, rod, lathe, tube, rockGeo, oliveTree, leafMaterial, toolModel, crate, wind, mergeStatic, wheel } from './models.js';
+import { buildSecrets } from './secrets.js';
 import { addHut, buildEggs, HUT, CROW, CROSS } from './eggs.js';
 import { buildBag } from './break.js';
 import { buildRoom } from './room.js';
@@ -199,8 +200,8 @@ export function buildWorld(scene, renderer) {
     const p = sign(['Tragaperras', 'pasa'], .78, '#c9341f'); p.rotation.y = Math.PI; p.position.set(4.95, 1.35, 14.92); scene.add(p); }
   buildBag(scene, solid);
   mergeStatic(scene, new Set([terrain, ...remolques, box, grass, sun, sun.target, ...trees.flatMap(t => [t.group, t.net]), ...stands.flatMap(s => [s.model, s.tag]), ...gates.flatMap(g => [...g.leafs, g.chain])]));
-  const eggs = buildEggs(scene, { solid, clay, bush, gerM });
-  return { moveDump, remolques, box, lid, setGrass(n) { gg.instanceCount = n; }, colliders, trunks, trees, gates, stands, dump, sun, eggs,
+  const eggs = buildEggs(scene, { solid, clay, bush, gerM }), secrets = buildSecrets(scene, solid);
+  return { moveDump, remolques, box, lid, setGrass(n) { gg.instanceCount = n; }, colliders, trunks, trees, gates, stands, dump, sun, eggs, secrets,
     update(dt, p) { wind.value += dt; scene.backgroundRotation.y += dt * .0025; cam.value.copy(p); const s = 2, x = Math.round(p.x / s) * s, z = Math.round(p.z / s) * s; sun.position.set(x + 22, 40, z + 17); sun.target.position.set(x, 0, z); sun.target.updateMatrixWorld();
       for (const g of gates) { const cerca = Math.abs(g.col.z - p.z) < 75; for (const l of g.leafs) l.visible = cerca; g.a = (g.a || 0) + ((g.open ? 1.75 : 0) - (g.a || 0)) * Math.min(1, dt * 2.5); g.chain.visible = cerca && !g.open; for (const l of g.leafs) l.rotation.y = -l.userData.s * g.a; } } };
 }

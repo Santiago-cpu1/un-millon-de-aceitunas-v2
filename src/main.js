@@ -13,6 +13,7 @@ import { WHO } from './avatar.js';
 import { ragdollStep } from './ragdoll.js';
 import { createBreak, BAG } from './break.js';
 import { CROW, CROSS, POT, CHEST } from './eggs.js';
+import { createSecrets } from './secrets.js';
 import { createBoss } from './boss.js';
 
 const $ = id => document.getElementById(id);
@@ -41,7 +42,9 @@ try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s) S = clean(s); } c
 if (S.riding) { S.money += Math.round(S.riding * (1 + .2 * S.lvl.value)); S.riding = 0; } // lo que llevaban tractor y robots al cerrar, ya cobrado
 const PRUEBA = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('jefe'); // ?jefe
 if (PRUEBA) { S = fresh(); S.parcel = PARCELS.length - 1; }
-const save = () => { if (PRUEBA) return; S.riding = riding(); localStorage.setItem(SAVE, JSON.stringify(S)); };
+const FINCA = ['localhost', '127.0.0.1'].includes(location.hostname) && +new URLSearchParams(location.search).get('finca') || 0; // ?finca=8: empezar ahí, con dinero y sin guardar
+if (FINCA) { S = fresh(); S.parcel = Math.max(0, Math.min(PARCELS.length, Math.floor(FINCA)) - 1); S.money = 1e6; }
+const save = () => { if (PRUEBA || FINCA) return; S.riding = riding(); localStorage.setItem(SAVE, JSON.stringify(S)); };
 
 // ---------- escena ----------
 const renderer = new THREE.WebGLRenderer({ canvas:$('c'), antialias:true, powerPreference:'high-performance' });
@@ -182,7 +185,7 @@ function crouch(on) { // cambia también el cuerpo físico, así cabe por huecos
 }
 const keys = {};
 let mouse = false;
-const playing = () => TOUCH ? $('start').classList.contains('hidden') && !panelOpen() && !coop.isOpen && $('fin').classList.contains('hidden') : document.pointerLockElement === $('c');
+const playing = () => TOUCH ? $('start').classList.contains('hidden') && !panelOpen() && !modal() && $('fin').classList.contains('hidden') : document.pointerLockElement === $('c');
 const stat = () => {
   const t = TOOLS.find(t => t.id === S.tool), L = S.lvl;
   const hand = t.id === 'manos', count = hand ? 1 + L.qty : [t.count, ...t.levels][L['l_' + t.id]];
@@ -233,6 +236,7 @@ const fullWarn = () => { toast('Espuerta llena: llévalas al remolque'); beep(15
 function useTool() {
   const t = stat(), dir = camera.getWorldDirection(new THREE.Vector3()), from = camera.position;
   P.cool = t.interval; P.swing = 1;
+  if (secrets.hit()) { P.cool = Math.max(P.cool, .3); return; }
   if (!saw.pot && (t.id === 'rastrillo' || t.id === 'vara')) { // la maceta solo se vuelca de un golpe de rastrillo o de vara
     const v = new THREE.Vector3(POT.x - from.x, .3 - from.y, POT.z - from.z), along = v.dot(dir);
     if (along > 0 && along < 3.6 && v.lengthSq() - along * along < .12) { saw.pot = 1; beep(260, .12, 'sawtooth', .09); toast('¡Debajo había algo!', 1.6); syncEggs(); }
@@ -289,11 +293,13 @@ function context() {
   if (S.keyReady) { const b = W.box.position, f = facing(new THREE.Vector3(b.x, 1.1, b.z)); if (f.d < 3.2 && f.dot > .75) return { text:'E: coger la llave', run:takeKey }; }
   if (S.hasKey && Math.abs(P.pos.x) < 3 && Math.abs(P.pos.z - PARCELS[S.parcel].z1) < 2.6) return { text:'E: abrir la cancela', run:openNext };
   const well = facing(nearDump(P.pos).clone().setY(1));
+  if (well.d < 4.2 && well.dot > .55) { const c = secrets.deliver('remolque'); if (c) return c; }
   if (well.d < 4.2 && well.dot > .55)
     return S.bag ? { text:`E: echar ${S.bag} ${S.bag === 1 ? 'aceituna' : 'aceitunas'} al remolque`, run:() => { pour(P.pos.clone().setY(P.pos.y - .4), S.bag); sell(S.bag, S.bagValue); S.bag = 0; S.bagValue = 0; } }
                  : { text:'El remolque. Echa aquí las aceitunas y te las pagan.' };
   { const v = new THREE.Vector3(), near = (o, r, y = .2) => { const f = facing(v.set(o.x, y, o.z)); return f.d < r && f.dot > .86 || Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < Math.min(1.2, r * .5); };
     if (!rato.hint() && near(BAG, 2.4, .65)) { const tramo = S.parcel; return S.lunch === tramo ? { text:'Ya has almorzado en este tramo' } : { text:'E: almorzar', run:() => rato.lunch(() => { S.lunch = tramo; save(); }) }; } // una vez por tramo
+    if (P.pos.z > 15.2 && Math.hypot(P.pos.x - SOTERO.x, P.pos.z - SOTERO.z) < 3.4) { const c = secrets.deliver('mesa'); if (c) return c; }
     if (P.pos.z > 15.2 && near(SOTERO, 2.3, 1.2)) return { text:'E: hablar con Sotero', run:talk };
     if (P.pos.z > 15.2 && near(SLOT, 2.4, 1.15)) return { text:'E: jugar a la tragaperras', run:() => openCoop(() => coop.slot()) };
     if (E.gold.visible && near(E.gold.position, 3.2)) return { text:'E: ¡una aceituna de oro!', run:takeGold };
@@ -315,6 +321,7 @@ function context() {
     }
   }
   if (S.lvl.tractor && P.pos.distanceTo(T.g.position.clone().setY(1.65)) < 3.5) return { text:'E: subir al tractor', run:mount };
+  { const c = secrets.context(); if (c) return c; }
   if (S.lvl.fardos && S.panos) {
     const tree = nearTrees(P.pos.x, P.pos.z, 3.6).find(netOn);
     if (tree) {
@@ -496,6 +503,7 @@ const E = W.eggs, saw = { bows:0, digs:0, bow:0, rise:0, pot:0, hits:0, hitAt:0,
 const coop = createCoop({ root:$('coop'), money:() => S.money, change:n => { S.money += n; save(); }, refresh:() => hud(), gold:() => S.gold, setGold:v => { S.gold = v; save(); }, beep, onClose:lock,
   onKeep:() => { P.teleport(SLOT.x, SLOT.z - 1.5); P.yaw = Math.PI; P.pitch = -.22; camera.position.copy(P.pos); camera.rotation.set(0, P.yaw, 0); renderer.clear(); renderer.render(scene, camera); coop.slot(true); } });
 function lock() { if (TOUCH) return; try { $('c').requestPointerLock()?.catch?.(() => {}); } catch {} } // tras pulsar Esc el navegador puede negarse un momento: se sigue con un clic
+const modal = () => coop.isOpen || secrets.isOpen;
 const openCoop = f => { mouse = false; document.exitPointerLock(); f(); };
 const goldTree = () => { // un olivo secreto por parcela, distinto en cada campaña
   S.goldTrees ??= PARCELS.map((_, p) => Math.floor(Math.random() * W.trees.filter(t => t.parcel === p).length)); return !S.parcel || S.eggs['oro' + S.parcel] ? null : W.trees.filter(t => t.parcel === S.parcel)[S.goldTrees[S.parcel]]; };
@@ -518,7 +526,12 @@ function bowed() { // te agachas delante del espantapájaros y él te devuelve l
   const d = Math.hypot(P.pos.x - CROW.x, P.pos.z - CROW.z); if (d > 3.2 || S.eggs.espanta || saw.bows >= 3) return; const v = camera.getWorldDirection(new THREE.Vector3()); if ((CROW.x - P.pos.x) * v.x + (CROW.z - P.pos.z) * v.z < 0) return;
   saw.bows++; saw.bow = 1; beep(330 + saw.bows * 80, .2); toast(['Te devuelve la reverencia', '¿Se ha movido?', 'Se le ha caído algo'][saw.bows - 1], 2); syncEggs();
 }
+// los de secrets.js, uno o dos por finca
+const secrets = createSecrets({ scene, G:W.secrets, S:() => S, P, camera, W, trunks:W.trunks, toast, beep, found, save, slow:z => SLOW[zoneAt(z)], release:() => { mouse = false; document.exitPointerLock(); }, lock,
+  bag:{ pay(n) { if (S.bag < n) return false; S.bagValue -= S.bagValue * n / S.bag; S.bag -= n; return true; } } });
+const SECRETOS = secrets.total + 5, secretos = () => secrets.count() + ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0);
 function runEggs(dt) {
+  secrets.tick(dt);
   saw.bow = Math.max(0, saw.bow - dt * .8); E.body.rotation.x = Math.sin(saw.bow * Math.PI) * .75; E.crow.rotation.y = Math.atan2(P.pos.x - CROW.x, P.pos.z - CROW.z);
   if (E.tin.visible) { saw.rise = Math.min(1, saw.rise + dt * 1.5); E.tin.position.y = -.3 + saw.rise * .32; }
   if (saw.drop) { const d = saw.drop; d.v -= 9.8 * dt; d.y += d.v * dt; if (d.y <= 0) { d.y = 0; if (d.v < -1.2) { d.v *= -.42; beep(1500, .06); } else saw.drop = null; } E.gold.position.y = d.y; }
@@ -563,9 +576,9 @@ function openNext() {
   S.hasKey = 0; S.parcel++; spawnOlives(); openGates(); lod(); toast(`¡Abierta ${PARCELS[S.parcel].name}! Paga x${PARCELS[S.parcel].value}`, 3.5); beep(523, .2); setTimeout(() => beep(784, .4), 180); save();
 }
 function ending() {
-  const secretos = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0);
+
   S.done = true; mouse = false; document.exitPointerLock(); const m = Math.round(S.time / 60);
-  $('finData').innerHTML = `<p>Tiempo <b>${Math.floor(m / 60)} h ${m % 60} min</b></p><p>Aceitunas <b>${S.total.toLocaleString('es-ES')}</b></p><p>Secretos <b>${secretos}/5</b></p>`;
+  $('finData').innerHTML = `<p>Tiempo <b>${Math.floor(m / 60)} h ${m % 60} min</b></p><p>Aceitunas <b>${S.total.toLocaleString('es-ES')}</b></p><p>Secretos <b>${secretos()}/${SECRETOS}</b></p>`;
   $('fin').classList.remove('hidden'); save();
 }
 
@@ -617,8 +630,8 @@ function hud() {
   $('gText').textContent = `${Math.min(S.taken[p], need).toLocaleString('es-ES')} / ${need.toLocaleString('es-ES')}`;
   $('gBar').style.width = `${Math.min(100, S.taken[p] / need * 100)}%`;
   $('gPay').textContent = `Pago x${PARCELS[p].value}`; $('gGoal').textContent = `Juego ${percent()} %`;
-  const got = ['talega', 'espanta', 'lata', 'arca'].filter(k => S.eggs[k]).length + (Object.keys(S.eggs).some(k => k.startsWith('oro')) ? 1 : 0);
-  const pk = `<span title="Secretos">${ICON.secreto}${got}/5</span>` + (S.hasKey ? `<span title="Llave de la finca">${ICON.llave}</span>` : '') + (S.eggs.llave && !S.eggs.arca ? `<span title="Llave antigua">${ICON.llave}?</span>` : '') + (S.gold ? '<span title="Aceituna de oro"><i></i></span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
+  const got = secretos();
+  const pk = `<span title="Secretos">${ICON.secreto}${got}/${SECRETOS}</span>` + (S.hasKey ? `<span title="Llave de la finca">${ICON.llave}</span>` : '') + (S.eggs.llave && !S.eggs.arca ? `<span title="Llave antigua">${ICON.llave}?</span>` : '') + (S.gold ? '<span title="Aceituna de oro"><i></i></span>' : ''); if ($('pocket').dataset.h !== pk) $('pocket').innerHTML = $('pocket').dataset.h = pk;
   const live = performance.now() / 1000 - streak.t < 1.6 && streak.n >= 3; $('streak').textContent = `Racha ×${streak.n}`; $('streak').classList.toggle('hidden', !live);
   const html = P.driving ? '' : slots().map(id => `<div class="${id === S.tool ? 'on' : ''}">${icon(id)}</div>`).join('');
   if ($('tools').dataset.h !== html) { $('tools').innerHTML = html; $('tools').dataset.h = html; };
@@ -675,7 +688,7 @@ const musicLabel = () => $('musica').classList.toggle('off', !wantMusic);
 function toggleMusic() { wantMusic = !wantMusic; localStorage.setItem('aceitunas-musica', wantMusic ? 'si' : 'no'); music?.set(wantMusic); musicLabel(); }
 musicLabel(); $('musica').onclick = () => { toggleMusic(); if ($('start').classList.contains('hidden')) lock(); };
 $('play').onclick = () => { touch?.full(); audio ??= new AudioContext(); music ??= createMusic(audio); music.set(wantMusic); $('start').classList.add('hidden'); lock(); };
-$('c').onclick = () => { if (!playing() && !panelOpen() && !coop.isOpen) lock(); };
+$('c').onclick = () => { if (!playing() && !panelOpen() && !modal()) lock(); };
 addEventListener('mousemove', e => {
   if (!playing()) return;
   P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022));
@@ -684,7 +697,7 @@ addEventListener('mousedown', e => { if (!TOUCH && playing() && e.button === 0) 
 addEventListener('mouseup', () => { if (!TOUCH) mouse = false; });
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code === 'Tab') { e.preventDefault(); if (coop.isOpen) coop.close(); else if ($('start').classList.contains('hidden')) togglePanel(); }
+  if (e.code === 'Tab') { e.preventDefault(); if (secrets.isOpen) secrets.close(); else if (coop.isOpen) coop.close(); else if ($('start').classList.contains('hidden')) togglePanel(); }
   if (e.code === 'Escape' && panelOpen()) $('panel').classList.add('hidden');
   if (e.code === 'KeyE' && !e.repeat && playing()) { context()?.run?.(); save(); }
   if (e.code === 'KeyM' && !e.repeat) toggleMusic();
@@ -699,7 +712,7 @@ addEventListener('beforeunload', () => { if (S) save(); });
 // ---------- móvil ----------
 const touch = TOUCH ? setupTouch({ P, keys, playing,
   look:(dx, dy) => { P.yaw -= dx; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - dy)); },
-  hold:v => mouse = v, use:c => { c.run(); save(); }, panel:() => { if (!coop.isOpen && $('start').classList.contains('hidden')) togglePanel(); }, crouch:() => keys.KeyC = !keys.KeyC,
+  hold:v => mouse = v, use:c => { c.run(); save(); }, panel:() => { if (!modal() && $('start').classList.contains('hidden')) togglePanel(); }, crouch:() => keys.KeyC = !keys.KeyC,
   next:() => { if (P.driving) return; const l = slots(); equip(l[(Math.max(0, l.indexOf(S.tool)) + 1) % l.length]); } }) : null;
 
 // ---------- jefe final ----------
@@ -738,6 +751,7 @@ function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y m�
 setQuality(TOUCH ? 2 : 4);
 // tu finca se ve entera, con sus aceitunas, estés donde estés; las demás solo de cerca
 function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = netOn(t) && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
+if (FINCA) P.teleport(0, W.dump.z - 1.5);
 lod();
 function frame(dt, paint = true) {
   if (TOUCH && innerWidth < innerHeight && boss.frozen) return; // con el móvil en vertical la pelea espera // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
@@ -749,7 +763,7 @@ function frame(dt, paint = true) {
   else if (P.driving) drive(dt);
   else {
     const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + (P.jf || 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + (P.jx || 0), len = Math.max(1, Math.hypot(f, s)), v = 3.6 * (1 + .1 * S.lvl.walk) * SLOW[zoneAt(P.pos.z)] * (P.crouch ? .5 : keys.ShiftLeft ? 1.6 : 1) / len;
-    const vx = (-Math.sin(P.yaw) * f + Math.cos(P.yaw) * s) * v, vz = (-Math.cos(P.yaw) * f - Math.sin(P.yaw) * s) * v; moving = Math.hypot(vx, vz);
+    const vx = (-Math.sin(P.yaw) * f + Math.cos(P.yaw) * s) * v, vz = (-Math.cos(P.yaw) * f - Math.sin(P.yaw) * s) * v; moving = P.speed = Math.hypot(vx, vz);
     P.vy = P.ground && P.vy <= 0 ? (keys.Space && !P.crouch ? 4.3 : -1) : P.vy - 12 * dt;
     const m = P.a.move(vx * dt, P.vy * dt, vz * dt); P.ground = m.ground; if (P.vy > 0 && m.y - P.a.p.y < P.vy * dt * .3) P.vy = 0;
     if (boss.fight) { const [cx, cz] = boss.clamp(m.x, m.z); if (cx !== m.x || cz !== m.z) P.teleport(cx, cz); }
@@ -781,7 +795,7 @@ let lastCtx = null;
 function loop(now) {
   touch?.state(playing(), lastCtx);
   const real = (now - last) / 1000; let dt = Math.min(.15, real); last = now;
-  if (!panelOpen() && !coop.isOpen && $('fin').classList.contains('hidden')) { for (; dt > .05; dt -= .05) frame(.05, false); frame(dt); autoQuality(real); scene.fog.color.lerp(new THREE.Color(FOG[zoneAt(P.pos.z)]), Math.min(1, dt * 1.5)); }
+  if (!panelOpen() && !modal() && $('fin').classList.contains('hidden')) { for (; dt > .05; dt -= .05) frame(.05, false); frame(dt); autoQuality(real); scene.fog.color.lerp(new THREE.Color(FOG[zoneAt(P.pos.z)]), Math.min(1, dt * 1.5)); }
   requestAnimationFrame(loop);
 }
 setInterval(() => S && save(), 5000);
@@ -792,4 +806,4 @@ requestAnimationFrame(loop);
 
 // para probar desde la consola
 $('play').disabled = false; $('play').textContent = 'Jugar';
-window.__game = { boss, corner, freeTractor, fillHeaps, heaps, flashes, takeKey, openNext, progress, spawnOlives, rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
+window.__game = { boss, secrets, corner, freeTractor, fillHeaps, heaps, flashes, takeKey, openNext, progress, spawnOlives, rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
