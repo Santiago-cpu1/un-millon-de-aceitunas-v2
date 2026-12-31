@@ -20,14 +20,14 @@ const SAVE = 'aceitunas-v3'; // 20 fincas: partida nueva, sin borrar la anterior
 
 // ---------- estado ----------
 const fresh = () => ({ money:0, lvl:Object.fromEntries(UPGRADES.map(u => [u.id, 0])), owned:['manos'], tool:'manos',
-  bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), keyReady:0, hasKey:0, time:0, total:0, done:false, eggs:{}, sold:0, gold:0, goldTrees:null });
+  bag:0, bagValue:0, parcel:0, taken:PARCELS.map(() => 0), keyReady:0, hasKey:0, time:0, total:0, done:false, eggs:{}, sold:0, gold:0, goldTrees:null, panos:0 }); // panos: finca en la que están puestos, contando desde 1; 0 = guardados
 let S = fresh();
 // una partida estropeada o tocada a mano nunca debe impedir que el juego arranque: cada dato se comprueba y, si no vale, se queda el inicial
 const num = (v, max = 1e15) => typeof v === 'boolean' ? +v : Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : 0;
 const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 function clean(raw) {
   const s = obj(raw), d = fresh();
-  for (const k of ['money', 'bag', 'bagValue', 'keyReady', 'hasKey', 'time', 'total', 'sold', 'gold', 'riding', 'lunch']) if (k in s) d[k] = num(s[k]);
+  for (const k of ['money', 'bag', 'bagValue', 'keyReady', 'hasKey', 'time', 'total', 'sold', 'gold', 'riding', 'lunch', 'panos']) if (k in s) d[k] = num(s[k]);
   for (const u of UPGRADES) d.lvl[u.id] = Math.floor(num(obj(s.lvl)[u.id], u.max ?? 99));
   if (Array.isArray(s.owned)) d.owned = ['manos', ...TOOLS.map(t => t.id).filter(id => id !== 'manos' && s.owned.includes(id))];
   if (d.owned.includes(s.tool)) d.tool = s.tool;
@@ -246,13 +246,14 @@ function useTool() {
   // ramas
   if (t.on === 'tree' || t.on === 'both') {
     const hit = branchOnRay(from, dir, t.reach, t.radius, t.count);
+    if (t.id === 'vara' && !hit.length && hitTractor(from, dir)) return;
     if (t.on === 'tree') hitTree(from, dir, t.reach, hit[0]?.tree);
     if (hit.length) {
       if (t.on === 'tree') { hit.forEach(knock); beep(220 + Math.random() * 80, .06, 'square', .05); return; }
       if (hit[0].y < 4.6) { if (!collect(hit)) fullWarn(); return; }
     }
   }
-  if (t.on === 'ground') { // lo que tengas en la mira y a mano se coge como con la mano, también si está en una rama
+  if (t.on === 'ground' && t.id !== 'rulo') { // lo que tengas en la mira y a mano se coge como con la mano, también si está en una rama; el rulo solo rueda por el suelo
     const q = branchOnRay(from, dir, 3.2, .3 + .06 * S.lvl.qty, 1 + S.lvl.qty);
     if (q.length) { if (!collect(q)) fullWarn(); return; }
   }
@@ -314,8 +315,8 @@ function context() {
     }
   }
   if (S.lvl.tractor && P.pos.distanceTo(T.g.position.clone().setY(1.65)) < 3.5) return { text:'E: subir al tractor', run:mount };
-  if (S.lvl.fardos) {
-    const tree = nearTrees(P.pos.x, P.pos.z, 3.6)[0];
+  if (S.lvl.fardos && S.panos) {
+    const tree = nearTrees(P.pos.x, P.pos.z, 3.6).find(netOn);
     if (tree) {
       const list = tree.olives.filter(o => o.state === GROUND && Math.hypot(o.x - tree.x, o.z - tree.z) < 2.75);
       if (list.length && dir.y < -.35) return { text:`E: vaciar fardo (${Math.min(list.length, FARDO_MAX)})`, run:() => { if (performance.now() - fardoAt < 2500) return toast('La lona aún se está recogiendo', .8); fardoAt = performance.now(); if (!collect(list.slice(0, FARDO_MAX)) && boss.spare()) fullWarn(); } };
@@ -326,6 +327,7 @@ function context() {
 
 // ---------- robots ----------
 const bots = [];
+const netOn = t => !!S.lvl.fardos && S.panos === t.parcel + 1; // los paños solo están donde los has puesto
 let fardoAt = -1e9; // los fardos no se pueden vaciar machacando la E
 function makeBot(kind) {
   const g = robotModel(kind), n = bots.length; g.position.set(2.6 - (n % 7) * 1.1, 0, W.dump.z + 1.7 + Math.floor(n / 7) * 1.1); scene.add(g);
@@ -341,6 +343,14 @@ function steer(b, x, z, dt, stop) {
     const dir = Math.sign(z - p.z) || 1, lane = -dir * 1.05; let gate = null;
     for (let i = 0; i < PARCELS.length - 1; i++) { const gz = PARCELS[i].z1, past = (p.z - gz) * dir; if ((z - gz) * dir > 0 && (past < 0 || past < .9 && Math.abs(p.x) < 2.1) && (gate === null || Math.abs(p.z - gz) < Math.abs(p.z - gate))) gate = gz; }
     if (gate !== null) { const lined = Math.abs(p.x - lane) < .4 || (p.z - gate) * dir > -.9 && Math.abs(p.x) < 2; x = lane; z = gate + dir * (lined ? 1.5 : -1.5); }
+  }
+  for (const q of W.remolques) { // rodea el remolque por el lado más corto en vez de empujarlo
+    const c = q.position; if (Math.abs(c.z - p.z) > 9 || c.z < PARCELS[S.parcel].z1 || Math.hypot(x - c.x, z - c.z) < 1) continue;
+    const X0 = c.x - 3.7, X1 = c.x + 3.5, H = 1.6, ex = x - p.x, ez = z - p.z; let lo = 0, hi = 1;
+    for (const [o, e, a, b] of [[p.x, ex, X0, X1], [p.z, ez, c.z - H, c.z + H]]) { if (Math.abs(e) < 1e-6) { if (o <= a || o >= b) hi = -1; continue; } const u = (a - o) / e, v = (b - o) / e; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v)); }
+    if (hi - lo < .02) continue;
+    const xs = Math.abs(p.x - X0) + Math.abs(x - X0) < Math.abs(p.x - X1) + Math.abs(x - X1) ? X0 - .25 : X1 + .25, sg = Math.sign(p.z - c.z) || 1;
+    if (Math.abs(p.x - xs) > .3) { x = xs; z = c.z + sg * (H + .25); if (p.x > X0 && p.x < X1 && Math.abs(p.z - c.z) < H + .1) z = c.z + sg * (H + .6); } else { x = xs; z = c.z + (Math.sign(z - c.z) || 1) * (H + .4); }
   }
   let ax = x - p.x, az = z - p.z; const len = Math.hypot(ax, az) || 1, step = Math.min(len, 2.4 * (1 + .2 * S.lvl.rVel) * dt) * SLOW[zoneAt(p.z)]; ax /= len; az /= len;
   for (const c of W.trunks) { const dx = c.x - p.x, dz = c.z - p.z, q = Math.hypot(dx, dz); if (q < 1.7 && q < len && (dx * ax + dz * az) / q > .3) { const sd = Math.sign(ax * dz - az * dx) || 1; ax += dz / q * sd * 1.1; az -= dx / q * sd * 1.1; } } // rodea los troncos
@@ -369,12 +379,15 @@ function runBots(dt) {
       const t = b.target?.olives.some(o => o.state === BRANCH) ? b.target
         : (b.target = W.trees.filter(t => t.parcel <= S.parcel && !bots.some(x => x !== b && x.target === t) && t.olives.some(o => o.state === BRANCH))
           .sort((a, c) => dist(a, b.g.position) - dist(c, b.g.position))[0]);
-      if (t && steer(b, t.x + 1.1, t.z + 1.1, dt, .35) && (b.t += dt) > 1.08 / (1 + .2 * S.lvl.rVel)) {
+      if (!t) { const [x, z] = corner(b); steer(b, x, z, dt, .5); continue; } // sin olivos que varear: a la esquina, para no estorbar al tractor
+      if (steer(b, t.x + 1.1, t.z + 1.1, dt, .35) && (b.t += dt) > 1.08 / (1 + .2 * S.lvl.rVel)) {
         b.t = 0; t.olives.filter(o => o.state === BRANCH).slice(0, 8).forEach(knock); if (b.arm) b.arm.rotation.z = rand(-.25, .25);
       }
     }
   }
 }
+// aparcamiento de los vareadores: en fila contra el muro, junto a la entrada de la finca y lejos del remolque
+const corner = b => [-16.6, (S.parcel ? PARCELS[S.parcel].z0 : -1) - 1.6 - bots.filter(x => x.kind === 'ramas').indexOf(b) * 1.05];
 const dist = (a, p) => Math.hypot(a.x - p.x, a.z - p.z);
 function closest(p, test) {
   let best = null, bd = 1e9;
@@ -407,8 +420,38 @@ function placeTractor() {
   for (const [o, x, z, y] of [[T.a, ax, az, T.yaw], [T.b, bx, bz, T.tyaw]]) { o.body.setNextKinematicTranslation({ x, y:.75, z }); o.body.setNextKinematicRotation(PH.yawQ(y)); }
 }
 function tractorFits(p, yaw, tyaw) {
-  const [ax, az] = center(p, yaw, .5), h = hitch(p, yaw), [bx, bz] = center({ x:h[0], z:h[1] }, tyaw, -2), own = [T.a.col.handle, T.b.col.handle, P.a.col.handle];
+  const [ax, az] = center(p, yaw, .5), h = hitch(p, yaw), [bx, bz] = center({ x:h[0], z:h[1] }, tyaw, -2), own = [T.a.col.handle, T.b.col.handle, P.a.col.handle, ...bots.map(b => b.a.col.handle)]; // los robots no lo frenan: los aparta
   return PH.fits(ax, .8, az, yaw, .92, .6, 1.5, own) && PH.fits(bx, .8, bz, tyaw, 1.02, .5, 1.05, own);
+}
+// aparta a los robots que pilla por delante; si no tienen hueco, pasa sin engancharse
+function shoveBots() {
+  const own = [T.a.col.handle, T.b.col.handle, P.a.col.handle];
+  for (const b of bots) for (const [q, yaw, k, hx, hz] of [[T.g.position, T.yaw, .5, .95, 1.54], [T.trailer.position, T.tyaw, -2, 1.05, 1.09]]) {
+    const [cx, cz] = center(q, yaw, k), g = b.g.position, dx = g.x - cx, dz = g.z - cz, sn = Math.sin(yaw), cs = Math.cos(yaw), side = dx * cs - dz * sn, along = dx * sn + dz * cs;
+    if (Math.abs(side) > hx + .45 || Math.abs(along) > hz + .45) continue;
+    const s1 = Math.sign(side) || 1;
+    for (const sd of [s1, -s1]) { const m = sd * (hx + .5) - side, x = g.x + cs * m, z = g.z - sn * m; if (Math.abs(m) < 1.6 && PH.fits(x, .6, z, 0, .4, .4, .4, [...own, ...bots.map(o => o.a.col.handle)])) { b.a.teleport(x, .46, z); g.x = x; g.z = z; break; } }
+  }
+}
+// el sitio libre más cercano (como mucho a 1,5 m: no puede cruzar un muro) desde el que se puede avanzar o retroceder
+function freeTractor(dirX = 0, dirZ = 0, gas = 0) {
+  const p = T.g.position;
+  for (const [run, both] of gas ? [[1.5 * gas, 0], [.8 * gas, 0], [1.2, 1], [.6, 1]] : [[1.2, 1], [.6, 1]]) for (const r of [.15, .3, .5, .7, .9, 1.2, 1.5]) for (const w of [0, .2, -.2, .45, -.45, .8, -.8]) for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, yaw = T.yaw + w; if (Math.cos(a) * dirX + Math.sin(a) * dirZ < 0) continue;
+    for (const ty of [T.tyaw, yaw]) if (tractorFits({ x, z }, yaw, ty) && (both ? [run, -run] : [run]).some(d => [.5, 1].every(k => tractorFits({ x:x + Math.sin(yaw) * d * k, z:z + Math.cos(yaw) * d * k }, yaw, ty)))) {
+      if (P.driving) P.yaw += yaw - T.yaw; p.x = x; p.z = z; T.yaw = yaw; T.tyaw = ty; T.speed = 0; T.jam = 0; placeTractor(); shoveBots(); return true; }
+  }
+  return false;
+}
+// a varazos también se mueve: hacia donde miras
+function hitTractor(from, dir) {
+  if (!S.lvl.tractor || P.driving) return false;
+  const near = [center(T.g.position, T.yaw, .5), center(T.trailer.position, T.tyaw, -2)].some(([x, z]) => { const vx = x - from.x, vz = z - from.z, d = Math.hypot(vx, vz), l = Math.hypot(dir.x, dir.z) || 1; return d < 3.6 && (vx * dir.x + vz * dir.z) / (d * l) > .75; });
+  if (!near) return false;
+  const l = Math.hypot(dir.x, dir.z) || 1, dx = dir.x / l, dz = dir.z / l, p = T.g.position; let moved = 0;
+  for (let i = 0; i < 6; i++) { const x = p.x + dx * .1, z = p.z + dz * .1; if (!tractorFits({ x, z }, T.yaw, T.tyaw)) break; p.x = x; p.z = z; moved++; }
+  if (moved < 2) freeTractor(dx, dz) || freeTractor(); else { placeTractor(); shoveBots(); }
+  beep(95, .18, 'square', .08); return true;
 }
 function mount() { crouch(false); rato.stop(); P.driving = true; P.yaw = T.yaw + Math.PI; P.pitch = -.2; P.a.enable(false); hand.visible = false; }
 function dismount() {
@@ -423,12 +466,20 @@ function drive(dt) {
   const sl = SLOW[zoneAt(T.g.position.z)];
   const gas = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + (P.jf || 0), turn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0) - (P.jx || 0);
   T.speed += (gas * (gas < 0 ? 2.6 : 5.5) * sl - T.speed) * Math.min(1, dt * 1.8);
-  const p = T.g.position, yaw = T.yaw + turn * dt * 1.25 * Math.max(-1, Math.min(1, T.speed / 2.5)), n = { x:p.x + Math.sin(yaw) * T.speed * dt, z:p.z + Math.cos(yaw) * T.speed * dt };
+  let roll = Math.max(-1, Math.min(1, T.speed / 2.5)); if (gas && Math.abs(roll) < .5) roll = .5 * Math.sign(gas); // también gira casi parado, frenando una rueda
+  const p = T.g.position, yaw = T.yaw + turn * dt * 1.6 * roll, n = { x:p.x + Math.sin(yaw) * T.speed * dt, z:p.z + Math.cos(yaw) * T.speed * dt };
   let ty = T.tyaw + T.speed * dt / 2 * Math.sin(yaw - T.tyaw); const bend = Math.atan2(Math.sin(yaw - ty), Math.cos(yaw - ty)); if (Math.abs(bend) > 1) ty = yaw - Math.sign(bend);
   if (T.speed < 0) ty += Math.atan2(Math.sin(yaw - ty), Math.cos(yaw - ty)) * Math.min(1, dt * 2.2); // marcha atrás asistida
-  // si no cabe, prueba a deslizar pegado al obstáculo antes de pararse
-  const tries = [[n.x, n.z, yaw, ty], [n.x, n.z, T.yaw, ty], [p.x, n.z, yaw, ty], [n.x, p.z, yaw, ty], [p.x, n.z, T.yaw, T.tyaw], [n.x, p.z, T.yaw, T.tyaw]], ok = tries.find(([x, z, a, b], i) => tractorFits({ x, z }, a, b) && (i < 2 || Math.abs(x - p.x) + Math.abs(z - p.z) > .004));
+  // si no cabe: resbala pegado al obstáculo, cede el remolque o gira en el sitio echándose un poco a un lado
+  const cs = Math.cos(yaw) * .05, sn = Math.sin(yaw) * .05, tries = [[n.x, n.z, yaw, ty], [n.x, n.z, T.yaw, ty], [p.x, n.z, yaw, ty], [n.x, p.z, yaw, ty], [p.x, n.z, T.yaw, T.tyaw], [n.x, p.z, T.yaw, T.tyaw]];
+  if (gas) for (const k of [1, -1]) tries.push([n.x + cs * k, n.z - sn * k, yaw, ty], [n.x + cs * k, n.z - sn * k, T.yaw, ty], [n.x, n.z, yaw, ty + .04 * k]);
+  if (gas && turn) for (const k of [0, 1, -1]) tries.push([p.x + cs * k, p.z - sn * k, yaw, T.tyaw], [p.x + cs * k - sn * Math.sign(gas), p.z - sn * k - cs * Math.sign(gas), yaw, T.tyaw]);
+  const ok = tries.find(([x, z, a, b], i) => (i < 2 || Math.abs(x - p.x) + Math.abs(z - p.z) + Math.abs(a - T.yaw) > .004) && tractorFits({ x, z }, a, b));
   if (ok) { P.yaw += ok[2] - T.yaw; p.x = ok[0]; p.z = ok[1]; T.yaw = ok[2]; T.tyaw = ok[3]; if (ok !== tries[0]) T.speed *= 1 - dt * 1.5; } else { if (Math.abs(T.speed) > 1.5) beep(60, .15, 'square', .1); T.speed *= -.25; }
+  // si aprietas segundo y medio y sigue en el mismo sitio, aunque se balancee, se desencaja solo
+  if (!T.from || Math.hypot(p.x - T.from.x, p.z - T.from.z) > .5 || Math.abs(T.yaw - T.from.yaw) > .7) { T.from = { x:p.x, z:p.z, yaw:T.yaw }; T.jam = 0; } else if (gas) T.jam += dt;
+  if (T.jam > 1.5) { T.jam = 0; freeTractor(0, 0, Math.sign(gas)); T.from = null; }
+  shoveBots();
   placeTractor(); for (const w of [...T.g.userData.wheels, ...T.trailer.userData.wheels]) w.rotation.x += T.speed * dt / .5; T.g.getObjectByName('cepillo').rotation.x += T.speed * dt * 4; T.g.getObjectByName('volante').rotation.z = turn * .5;
   const cap = trailerCap(S.lvl.trCap), [fx, fz] = center(p, T.yaw, 1.7);
   if (Math.abs(T.speed) > .4 && T.load < cap) {
@@ -593,13 +644,15 @@ function renderPanel() {
   $('grid').innerHTML = `<div class="row"><div class="it head">${icon(HEAD[tab])}</div>${list.map(u => `<div class="it ${u.id === sel ? 'on' : ''} ${can(u) ? 'can' : ''} ${locked(u) ? 'no' : ''}" data-up="${u.id}">${icon(u.buys || (u.tool && u.id !== 'fardos' ? u.tool : u.id))}<small>${S.lvl[u.id]}/${u.max}</small></div>`).join('')}</div>`;
   $('pVal').textContent = Math.floor(S.money).toLocaleString('es-ES');
   const u = list.find(u => u.id === sel), l = S.lvl[u.id], max = l >= u.max, need = locked(u);
-  $('detail').innerHTML = `<div class="big">${icon(u.buys || (u.tool && u.id !== 'fardos' ? u.tool : u.id))}</div><h3>${u.name}</h3><p>${u.desc}</p><p><b>${u.show(l)}</b>${max ? '' : ` → <b>${u.show(l + 1)}</b>`}</p><button data-buy="${u.id}" ${can(u) ? '' : 'disabled'}>${max ? 'Al máximo' : need ? `Antes: ${need}` : `<i class="coin"></i>${u.cost(l).toLocaleString('es-ES')}`}</button>`;
+  const puestos = S.panos === S.parcel + 1;
+  $('detail').innerHTML = `<div class="big">${icon(u.buys || (u.tool && u.id !== 'fardos' ? u.tool : u.id))}</div><h3>${u.name}</h3><p>${u.desc}</p><p><b>${u.id === 'fardos' && l ? puestos ? `Puestos en ${PARCELS[S.parcel].name}` : 'Guardados' : u.show(l)}</b>${max ? '' : ` → <b>${u.show(l + 1)}</b>`}</p>${u.id === 'fardos' && l ? `<button data-panos>${puestos ? 'Quitar los paños' : `Poner en ${PARCELS[S.parcel].name}`}</button>` : `<button data-buy="${u.id}" ${can(u) ? '' : 'disabled'}>${max ? 'Al máximo' : need ? `Antes: ${need}` : `<i class="coin"></i>${u.cost(l).toLocaleString('es-ES')}`}</button>`}`;
 }
 $('panel').addEventListener('click', e => {
-  const el = e.target.closest('[data-tab],[data-up],[data-buy]');
+  const el = e.target.closest('[data-tab],[data-up],[data-buy],[data-panos]');
   if (!el) return;
   if (el.dataset.tab) tab = el.dataset.tab;
   if (el.dataset.up) sel = el.dataset.up;
+  if ('panos' in el.dataset) { S.panos = S.panos === S.parcel + 1 ? 0 : S.parcel + 1; lod(); beep(S.panos ? 520 : 330, .15); save(); }
   if (el.dataset.buy) {
     const u = UPGRADES.find(u => u.id === el.dataset.buy);
     S.money -= u.cost(S.lvl[u.id]); S.lvl[u.id]++; applyUpgrades(); beep(660, .2); save();
@@ -684,7 +737,7 @@ function autoQuality(real) { // con tiempo real: cuanto peor va, antes baja y m�
 }
 setQuality(TOUCH ? 2 : 4);
 // tu finca se ve entera, con sus aceitunas, estés donde estés; las demás solo de cerca
-function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = !!S.lvl.fardos && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
+function lod() { for (const r of W.remolques) r.visible = Math.abs(r.position.z - P.pos.z) < 75; for (const t of W.trees) { const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z), mine = t.parcel === S.parcel, n = d < 7; t.group.visible = mine || d < Q.far + 45; t.leafs.geometry = t.lodGeo[!mine && d > 34 ? 1 : 0]; t.net.visible = netOn(t) && d < 40; if (t.mesh) { t.mesh.geometry = n ? NEAR : d < 26 ? FAR : TINY; t.mesh.material = n ? oliveMat : oliveFar; t.mesh.visible = mine || d < Q.far; } } }
 lod();
 function frame(dt, paint = true) {
   if (TOUCH && innerWidth < innerHeight && boss.frozen) return; // con el móvil en vertical la pelea espera // si va por debajo de 20 imágenes por segundo, el mundo avanza en varios pasos: nada de cámara lenta
@@ -739,4 +792,4 @@ requestAnimationFrame(loop);
 
 // para probar desde la consola
 $('play').disabled = false; $('play').textContent = 'Jugar';
-window.__game = { boss, fillHeaps, heaps, flashes, takeKey, openNext, progress, spawnOlives, rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };
+window.__game = { boss, corner, freeTractor, fillHeaps, heaps, flashes, takeKey, openNext, progress, spawnOlives, rims, rato, context, collect, streak, coop, saw, E, crouch, goldTree, takeGold, hitTree, save, pointLast, scene, THREE, Q, setQuality, PH, falling, queue, camera, take, knock, tractorFits, get S() { return S; }, P, T, W, olives, bots, renderer, frame, equip, applyUpgrades, togglePanel, useTool, context, mount, keys };

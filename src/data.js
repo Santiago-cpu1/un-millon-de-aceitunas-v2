@@ -8,7 +8,7 @@ export const TOOLS = [
     desc:'Una a una. Del suelo o de las ramas.' },
   { id:'rastrillo', name:'Rastrillo', icon:'🧹', price:640, on:'ground', reach:3.4, radius:.7, count:7, levels:[10, 14], interval:.5,
     desc:'Arrastra un puñado del suelo de cada pasada.' },
-  { id:'vara', name:'Vara', icon:'🥢', price:2000, on:'tree', reach:4.3, radius:.75, count:10, levels:[14, 18], interval:.55,
+  { id:'vara', name:'Vara', icon:'🥢', price:1000, on:'tree', reach:4.3, radius:.75, count:10, levels:[14, 18], interval:.55,
     desc:'Varea las ramas: las aceitunas caen al suelo.' },
   { id:'rulo', name:'Rulo recogedor', icon:'🛞', price:14000, on:'ground', reach:3.4, radius:1.3, count:13, levels:[16, 19], interval:.35,
     desc:'Rueda por el suelo y atrapa las aceitunas.' },
@@ -33,7 +33,7 @@ export const UPGRADES = [
   { tab:'Jugador', id:'speed', name:'Manos rápidas', icon:'⏱️', ...list([48, 120, 400, 3000, 10000, 24000, 60000]), desc:'Coges y vareas más deprisa.', show:l=>`+${l*12}% de ritmo` },
   { tab:'Jugador', id:'walk', name:'Botas de campo', icon:'🥾', ...list([64, 240, 2400, 10000, 30000]), desc:'Andas más deprisa.', show:l=>`+${l*10}% velocidad` },
   { tab:'Jugador', id:'value', name:'Aceite virgen extra', icon:'🫒', ...list([320, 2400, 7200, 18000, 48000, 120000, 240000, 480000]), desc:'La cooperativa paga mejor.', show:l=>`+${l*20}% de precio` },
-  { tab:'Jugador', id:'fardos', name:'Fardos', icon:'🟩', tool:'rastrillo', ...list([1500]), desc:'Lona bajo cada olivo. Pulsa E sobre ella y recoges de golpe.', show:l=>l?'Extendidos':'Sin extender' },
+  { tab:'Jugador', id:'fardos', name:'Fardos', icon:'🟩', tool:'rastrillo', ...list([2000]), desc:'Lona bajo cada olivo. Los pones tú, finca a finca. Pulsa E sobre ella y recoges de golpe.', show:l=>l?'Comprados':'Sin comprar' },
   toolUp('rastrillo', [720, 3600]),
   toolUp('vara', [3000, 7200]),
   toolUp('rulo', [12000, 30000]),
@@ -41,17 +41,17 @@ export const UPGRADES = [
   toolUp('aspiradora', [72000, 180000]),
   toolUp('vibrador', [96000, 240000]),
   { tab:'Robots', id:'rSuelo', name:'Robot de suelo', icon:'🤖', ...list([3600, 10000, 22000, 42000, 72000, 120000, 200000, 300000]), desc:'Recoge del suelo y lo lleva al remolque.', show:l=>`${l} trabajando` },
-  { tab:'Robots', id:'rRamas', name:'Robot vareador', icon:'🦾', ...list([6000, 16000, 42000, 80000, 160000, 260000]), desc:'Varea olivos él solo.', show:l=>`${l} trabajando` },
+  { tab:'Robots', id:'rRamas', name:'Robot vareador', icon:'🦾', ...list([8000, 24000, 60000, 140000, 300000, 600000]), desc:'Varea olivos él solo. Al acabar se aparta a una esquina.', show:l=>`${l} trabajando` },
   { tab:'Robots', id:'rVel', name:'Motores', icon:'⚙️', ...list([3600, 12000, 30000, 72000, 180000, 360000]), need:'rSuelo', desc:'Robots más rápidos.', show:l=>`+${l*20}% velocidad` },
   { tab:'Robots', id:'rCap', name:'Cajón del robot', icon:'📦', ...list([3600, 10000, 24000, 48000, 100000, 180000]), need:'rSuelo', desc:'El robot de suelo carga más.', show:l=>`${robotCap(l)} aceitunas` },
-  { tab:'Tractor', id:'tractor', name:'Tractor', icon:'🚜', ...list([5400]), desc:'Barre el suelo al pasar y carga un remolque. E para subir y bajar.', show:l=>l?'En la puerta del almacén':'Sin tractor' },
-  { tab:'Tractor', id:'trCap', name:'Remolque', icon:'🛻', ...list([3600, 10000, 24000, 60000, 140000]), need:'tractor', desc:'Cabe mucha más aceituna.', show:l=>`${trailerCap(l)} aceitunas` },
+  { tab:'Tractor', id:'tractor', name:'Tractor', icon:'🚜', ...list([50000]), desc:'Barre el suelo al pasar y le caben 2.000 aceitunas. E para subir y bajar. Si se atasca, dale con la vara.', show:l=>l?'En la puerta del almacén':'Sin tractor' },
+  { tab:'Tractor', id:'trCap', name:'Remolque', icon:'🛻', ...list([30000, 60000, 120000, 220000, 400000]), need:'tractor', desc:'Cabe mucha más aceituna.', show:l=>`${trailerCap(l)} aceitunas` },
   { tab:'Tractor', id:'trWidth', name:'Barredora', icon:'🧽', ...list([10000, 30000, 72000, 180000]), need:'tractor', desc:'Barre más ancho.', show:l=>`${(2+l*.5).toFixed(1)} m` },
 ];
 
 export const capacity = l => [10,18,30,50,80,130,200,320,500,800][l];
 export const robotCap = l => 30 + l*30;
-export const trailerCap = l => [150,300,500,800,1200,1800][l];
+export const trailerCap = l => [2000,3500,6000,10000,16000,25000][l];
 
 // 20 fincas seguidas, cada una se limpia una sola vez y es más grande y mejor pagada que la anterior
 const NAMES = ['La Era','El Llano','La Membrilleja','Cuarto Alto','La Puebla','Las 700','El Cerro','Chalé de Masi','El Cerrillo','Cufraca','El de Abajo','La Dehesa','El Pozo','La Cañada','La Hoya','El Ventorro','La Vega','El Majuelo','La Abuela','Las 3000'];
