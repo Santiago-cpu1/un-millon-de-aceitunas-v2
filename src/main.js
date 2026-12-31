@@ -366,16 +366,27 @@ function steer(b, x, z, dt, stop) {
   p.x = m.x; p.z = m.z; let dy = Math.atan2(ax, az) - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * Math.min(1, dt * 7); b.g.rotation.y = b.yaw; b.g.position.y = Math.abs(Math.sin(performance.now() / 90)) * .008;
   if (b.kind === 'ramas' || b.load >= robotCap(S.lvl.rCap)) kick(p.x + ax * .4, p.z + az * .4, .42, ax / l * 1.5, az / l * 1.5, 2); return false;
 }
+// una aceituna pegada al remolque se coge desde el borde: la ruta que lo rodea no deja acercarse más
+function besideDump(o) {
+  for (const { m:q } of W.dumps) { const c = q.position, X0 = c.x - 3.7, X1 = c.x + 3.5, H = 1.6; if (o.x > X0 - .1 && o.x < X1 + .1 && Math.abs(o.z - c.z) < H + .1) return { x:o.x, z:c.z + (o.z < c.z ? -1 : 1) * (H + .3), stop:.5 }; }
+  return { x:o.x, z:o.z, stop:.8 };
+}
+// si en 8 s no se acerca a lo que persigue, lo deja un rato y va a por otra
+function giveUp(b, dt) {
+  const o = b.target, d = dist(o, b.g.position); if (b.chase !== o || d < b.best - .3) { b.chase = o; b.best = d; b.idle = 0; return false; }
+  if ((b.idle += dt) < 8) return false; o.skip = performance.now() + 20000; b.target = b.chase = null; b.stuck = 0; return true;
+}
 function runBots(dt) {
   if (boss.frozen) return;
   for (const b of bots) {
     if (b.kind === 'suelo') {
       const cap = robotCap(S.lvl.rCap);
       if (b.load < cap) {
-        if (!b.target || b.target.state !== GROUND) b.target = closest(b.g.position, o => o.state === GROUND && !bots.some(x => x !== b && x.kind === 'suelo' && x.target && Math.hypot(x.target.x - o.x, x.target.z - o.z) < 2.2)) || closest(b.g.position, o => o.state === GROUND);
+        if (!b.target || b.target.state !== GROUND) { const now = performance.now(), free = o => o.state === GROUND && !(o.skip > now); b.target = closest(b.g.position, o => free(o) && !bots.some(x => x !== b && x.kind === 'suelo' && x.target && Math.hypot(x.target.x - o.x, x.target.z - o.z) < 2.2)) || closest(b.g.position, free) || closest(b.g.position, o => o.state === GROUND); }
         if (b.target) {
-          if (steer(b, b.target.x, b.target.z, dt, .8) && (b.t += dt) > .4) {
-            b.t = 0;
+          const at = besideDump(b.target);
+          if (!steer(b, at.x, at.z, dt, at.stop)) giveUp(b, dt); else if ((b.t += dt) > .4) {
+            b.t = 0; b.chase = null;
             for (const o of groundNear(b.target.x, b.target.z, .9, Math.min(10, cap - b.load, boss.spare()))) { fly(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(b.g.position.x, .98, b.g.position.z), .3, .5); b.value += take(o); b.load++; }
           }
           continue;
